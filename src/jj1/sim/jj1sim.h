@@ -251,6 +251,7 @@ struct DrawItem {
 	uint8_t shift; ///< Pixels to add to x
 	uint8_t attr; ///< 0x80 = in front of foreground tiles; other bits = silhouette in that colour, FLASH = recoloured
 	Type    type;
+	uint8_t player; ///< Number of another player whose colours are to be used, plus 1
 
 };
 
@@ -435,7 +436,7 @@ class Sim {
 		void restartLevel ();
 		void hitByShot (int spriteNo, int x, int y);
 		void receiveTile (int index, uint16_t tile);
-		void drawPlayer (int x, int y, int anim, int frame);
+		void drawPlayer (int number, int x, int y, int anim, int frame);
 		void drawShot (int spriteNo, int x, int y);
 
 		static int traceMacro (const char* macroFileName, const char* traceFileName);

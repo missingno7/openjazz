@@ -175,6 +175,21 @@ void JJ1LevelView::loadGlyphs () {
 
 
 /**
+ * Choose the colours of another player.
+ *
+ * @param number Number of the player
+ * @param colours For each of the usual colours, which colour to use instead
+ */
+void JJ1LevelView::setPlayerColours (int number, const std::array<uint8_t, 256>& colours) {
+
+	while (static_cast<int>(playerColours.size()) <= number) playerColours.push_back(colours);
+
+	playerColours[number] = colours;
+
+}
+
+
+/**
  * Follow a pass of the simulation. Must be called after each of them.
  */
 void JJ1LevelView::pass () {
@@ -319,8 +334,9 @@ void JJ1LevelView::drawBackground () {
  * @param x X-coordinate of the left edge
  * @param y Y-coordinate of the top edge
  * @param attr DrawItem attributes, the colour
+ * @param player Number of the player whose colours to use, plus 1
  */
-void JJ1LevelView::drawPicture (const jj1::SpriteFrame& picture, int x, int y, int attr) {
+void JJ1LevelView::drawPicture (const jj1::SpriteFrame& picture, int x, int y, int attr, int player) {
 
 	const int cols = picture.cols * 4;
 	const int colour = attr & ~DrawItem::IN_FRONT;
@@ -329,6 +345,7 @@ void JJ1LevelView::drawPicture (const jj1::SpriteFrame& picture, int x, int y, i
 
 	const bool clipped = (y < 0) || (y + picture.rows >= jj1::VIEW_ROWS + 12) || (x < -8) || (x + cols >= width + 8);
 	const int rows = (colour || clipped)? std::min<int>(picture.rows, picture.pixelRows): picture.pixelRows;
+	const uint8_t* map = (player && (player <= static_cast<int>(playerColours.size())))? playerColours[player - 1].data(): nullptr;
 	const bool shaded = (colour == DrawItem::FLASH) && (picture.pixelRows == picture.rows);
 
 	for (int row = std::max(0, -y); row < std::min(rows, height - y); row++) {
@@ -341,7 +358,8 @@ void JJ1LevelView::drawPicture (const jj1::SpriteFrame& picture, int x, int y, i
 			if (from[col] == jj1::SPRITE_KEY) continue;
 
 			if (shaded) to[col] = 32 + (from[col] & 15);
-			else to[col] = colour? colour: from[col];
+			else if (colour) to[col] = colour;
+			else to[col] = map? map[from[col]]: from[col];
 
 		}
 
@@ -421,7 +439,7 @@ void JJ1LevelView::drawItem (const DrawItem& item) {
 				const jj1::SpriteFrame& sprite = sim.level.sprites[item.sprite];
 				const bool masked = (sprite.pixelRows != sprite.rows);
 
-				drawPicture(sprite, masked? x: x + item.shift, y, item.attr);
+				drawPicture(sprite, masked? x: x + item.shift, y, item.attr, item.player);
 
 			}
 

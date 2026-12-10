@@ -28,6 +28,8 @@
 #include "jj1/sim/jj1sim.h"
 #include "level/levelplayer.h"
 
+#include <array>
+
 
 /// JJ1 level player: what players of a multiplayer game know of each other
 class JJ1LevelPlayer final : public LevelPlayer {
@@ -45,7 +47,9 @@ class JJ1LevelPlayer final : public LevelPlayer {
 		explicit JJ1LevelPlayer (Player* parent);
 
 		void update (const jj1::Sim& sim);
-		void pass   (jj1::Sim& sim, bool harmless);
+		void pass   (jj1::Sim& sim, int number, bool harmless);
+
+		std::array<uint8_t, 256> getColours () const;
 
 		void reset      (int startX, int startY) override;
 		int  countBirds () override;

@@ -45,6 +45,7 @@ class JJ1LevelView {
 		JJ1LevelPanel   panel;
 
 		std::vector<Block>            blocks; ///< Pictures of the tiles
+		std::vector<std::array<uint8_t, 256>> playerColours; ///< Of other players
 		std::vector<jj1::SpriteFrame> glyphs; ///< The on-screen message font
 
 		// The background as far as it was in view in the last pass. Where the sky is visible depends on how a tile came
@@ -71,7 +72,7 @@ class JJ1LevelView {
 		void    updateBackground (bool redraw);
 
 		void drawBackground ();
-		void drawPicture (const jj1::SpriteFrame& picture, int x, int y, int attr);
+		void drawPicture (const jj1::SpriteFrame& picture, int x, int y, int attr, int player = 0);
 		void drawSkyOrb (int x, int y, const Block& block);
 		void drawReflection (int x, int y, int colour);
 		void drawItem (const jj1::DrawItem& item);
@@ -93,6 +94,7 @@ class JJ1LevelView {
 		void fadeFrom (int steps, int red, int green, int blue) { palette.fadeFrom(steps, red, green, blue); }
 		bool isFading () const { return palette.isFading(); }
 
+		void setPlayerColours (int number, const std::array<uint8_t, 256>& colours);
 		void pass ();
 		void draw ();
 

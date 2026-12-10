@@ -82,11 +82,12 @@ void JJ1LevelPlayer::update (const jj1::Sim& sim) {
  * Make another player appear in the local player's level.
  *
  * @param sim Simulation of the local player's level
+ * @param number Number of the player
  * @param harmless Whether or not the player's shots have no effect
  */
-void JJ1LevelPlayer::pass (jj1::Sim& sim, bool harmless) {
+void JJ1LevelPlayer::pass (jj1::Sim& sim, int number, bool harmless) {
 
-	sim.drawPlayer(FTOI(x), FTOI(y), anim, frame);
+	sim.drawPlayer(number, FTOI(x), FTOI(y), anim, frame);
 
 	for (const Shot& shot: shots) {
 
@@ -96,6 +97,39 @@ void JJ1LevelPlayer::pass (jj1::Sim& sim, bool harmless) {
 		if (!harmless) sim.hitByShot(shot.sprite, shot.x, shot.y);
 
 	}
+
+}
+
+
+/**
+ * Get the colours chosen by the player.
+ *
+ * @return For each of the usual colours, which colour to use instead
+ */
+std::array<uint8_t, 256> JJ1LevelPlayer::getColours () const {
+
+	/// First colours of the ranges to choose from, see PlayerColour
+	static const int choices[] = {0, 16, 23, 32, 48, 64, 75, 80, 88, 96, 104, 112, 116, 124, 256};
+
+	/// Fur, bandana, gun and wristband in the player's sprites
+	static const struct { int first, length; } parts[PCOLOURS] = {{48, 16}, {32, 16}, {23, 9}, {88, 8}};
+
+	std::array<uint8_t, 256> colours;
+
+	for (int i = 0; i < 256; i++) colours[i] = i;
+
+	for (int i = 0; i < PCOLOURS; i++) {
+
+		const int choice = std::min<int>(player->getCols()[i], PC_LEVEL5);
+		const int first = choices[choice];
+		const int length = choices[choice + 1] - first;
+
+		for (int j = 0; j < parts[i].length; j++)
+			colours[parts[i].first + j] = first + ((j * length) / parts[i].length);
+
+	}
+
+	return colours;
 
 }
 

@@ -92,7 +92,7 @@ bool Sim::cellFree (int x, int y) const {
 void Sim::queueSprite (int sprite, int x, int y, int shift, int attr) {
 
 	drawQueue.push_back({static_cast<int16_t>(x), static_cast<int16_t>(y), static_cast<int16_t>(sprite),
-		static_cast<uint8_t>(shift), static_cast<uint8_t>(attr), DrawItem::SPRITE});
+		static_cast<uint8_t>(shift), static_cast<uint8_t>(attr), DrawItem::SPRITE, 0});
 
 }
 

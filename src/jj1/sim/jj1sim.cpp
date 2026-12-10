@@ -1026,7 +1026,7 @@ void Sim::updatePresentation () {
 
 	if (level.kind == 1)
 		drawQueue.push_back({static_cast<int16_t>(scrollCol + 0x40), static_cast<int16_t>(scrollY + 0x14),
-			static_cast<int16_t>(level.skyOrb + (scrollX & 3)), 0, 0, DrawItem::SKY_ORB});
+			static_cast<int16_t>(level.skyOrb + (scrollX & 3)), 0, 0, DrawItem::SKY_ORB, 0});
 
 	updateSparkles();
 
@@ -1300,14 +1300,19 @@ void Sim::receiveTile (int index, uint16_t tile) {
 /**
  * Draw another player.
  *
+ * @param number Number of the player
  * @param x X-coordinate, in pixels
  * @param y Y-coordinate
  * @param anim Animation
  * @param frame Frame
  */
-void Sim::drawPlayer (int x, int y, int anim, int frame) {
+void Sim::drawPlayer (int number, int x, int y, int anim, int frame) {
+
+	const size_t first = drawQueue.size();
 
 	queueAnim(anim % ANIMS, x >> 2, y, frame, x & 3, 0);
+
+	for (size_t i = first; i < drawQueue.size(); i++) drawQueue[i].player = number + 1;
 
 }
 

@@ -358,7 +358,10 @@ void JJ1Level::passMultiplayer () {
 
 		const bool wasAlive = (sim.deathTimer == 0) && (sim.energy > 0);
 
-		players[i].getJJ1LevelPlayer()->pass(sim, harmless);
+		JJ1LevelPlayer* levelPlayer = players[i].getJJ1LevelPlayer();
+
+		view->setPlayerColours(i, levelPlayer->getColours());
+		levelPlayer->pass(sim, i, harmless);
 
 		if (wasAlive && (sim.energy <= 0)) localPlayer->kill(players + i);
 
