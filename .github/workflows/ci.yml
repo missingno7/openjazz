@@ -160,7 +160,7 @@ jobs:
           install: |
             base-devel dos2unix w3m
           pacboy: |
-            toolchain:p cmake:p ninja:p SDL3:p asciidoctor:p
+            toolchain:p cmake:p ninja:p sdl3:p asciidoctor:p
 
       - name: Checkout
         uses: actions/checkout@v7
