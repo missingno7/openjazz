@@ -181,7 +181,7 @@ int jj1menu::textWidth (const char* string, bool capitals) {
 int jj1menu::glyphs (const char* string, int x, int y, bool capitals) {
 	const auto encoded = encode(string, capitals);
 	return fontmn2->showSceneString(reinterpret_cast<const unsigned char*>(encoded.c_str()),
-		x + (canvasW - SW) / 2, y + (canvasH - SH) / 2) - (canvasW - SW) / 2;
+		x + (canvasW - SW) / 2, y + (canvasH - SH) / 2, canvas) - (canvasW - SW) / 2;
 }
 
 int jj1menu::text (const char* string, int x, int y, int add, bool capitals) {

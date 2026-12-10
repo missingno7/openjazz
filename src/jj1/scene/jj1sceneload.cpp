@@ -20,412 +20,91 @@
  * the GNU General Public License, version 2.0
  *
  * @par Description:
- * Deals with the loading of cutscene data.
+ * Deals with the decoding of cutscene images and animations.
  *
  */
 
 
 #include "jj1scene.h"
 
-#include "io/file.h"
-#include "io/gfx/font.h"
-#include "io/gfx/video.h"
+#include "io/log.h"
 #include "io/sound.h"
 #include "util.h"
-#include "io/log.h"
 
-#include <string.h>
-
-#define DEBUG_CM 0
-#define DEBUG_FF 0
-#define DEBUG_ANIM 0
-#define DEBUG_SCRIPT 0
-
-#if DEBUG_CM
-	#define LOG_CM(...) LOG_MAX(__VA_ARGS__)
-#else
-	#define LOG_CM(...)
-#endif
-#if DEBUG_FF
-	#define LOG_FF(...) LOG_MAX(__VA_ARGS__)
-#else
-	#define LOG_FF(...)
-#endif
-#if DEBUG_ANIM
-	#define LOG_ANIM(...) LOG_MAX(__VA_ARGS__)
-#else
-	#define LOG_ANIM(...)
-#endif
-#if DEBUG_SCRIPT
-	#define LOG_SCRIPT(...) LOG_MAX(__VA_ARGS__)
-#else
-	#define LOG_SCRIPT(...)
-#endif
-
-/**
- * Load a short from a buffer and advance the pointer past it.
- *
- * @param data Pointer to data in a buffer
- *
- * @return The loaded short
- */
-unsigned short int JJ1Scene::loadShortMem (unsigned char** data) {
-
-	unsigned short int val;
-
-	val = **data;
-	(*data)++;
-	val += ((unsigned short)(**data)) << 8;
-	(*data)++;
-
-	return val;
-
-}
+#include <algorithm>
+#include <cstring>
 
 
-/**
- * Decompress JJ1 cutscene graphical data.
- *
- * @param size The size of the compressed data
- * @param frameData The compressed data
- * @param pixels Buffer to contain the decompressed data
- */
-void JJ1Scene::loadFullFrameMem (int size, unsigned char* frameData, unsigned char* pixels) {
-	unsigned char* nextPixel = pixels;
-	unsigned char* nextData = frameData;
-	int fillWidth = 0;
-	bool trans = true;
+namespace {
 
-#if DEBUG_FF
-	FILE* out = fopen("ff-output.dat", "wb");
-	fwrite(frameData, size, 1, out);
-	fclose(out);
-#endif
+constexpr int PIXELS = SW * SH;
 
-	while ((nextData < frameData + size) && (nextPixel < pixels + (SW * SH))) {
-		unsigned char header = *nextData;
-		nextData++;
-		LOG_FF("PL FF Frame header: 0x%x", header);
+/// Start of the data in an animation
+constexpr int tag (char first, char second) { return first | (second << 8); }
 
-		if ((header & 0x7F) == 0x7F) {
-			fillWidth = loadShortMem(&nextData);
-			if (trans) fillWidth += 255;
+/// Compressed data
+class Reader {
 
-			LOG_FF("PL FF Skip %d pixels", fillWidth);
-		} else if (header) {
+	private:
+		const std::vector<unsigned char>& data;
+		size_t                            position = 0;
 
-			if(trans) {
-				fillWidth = header;
-				LOG_FF("PL FF SKIP %d transparent pixels", fillWidth);
-			} else {
-				fillWidth = header & 0x1F;
+	public:
+		explicit Reader (const std::vector<unsigned char>& newData): data(newData) {}
 
-				switch (header & 0x60) {
-				default:
-					LOG_FF("PL FF Unknown operation: 0x%x", header);
-					break;
+		bool atEnd () const { return position >= data.size(); }
+		int getByte () { return atEnd()? 0: data[position++]; }
+		int getShort () { const int low = getByte(); return low | (getByte() << 8); }
 
-				case 0x00:
-					LOG_FF("PL FF Copy %d pixels", fillWidth);
-					memcpy(nextPixel, nextData, fillWidth);
-					nextData += fillWidth;
-					break;
+};
 
-				case 0x20:
-					LOG_FF("PL FF Copy %d pixels of previous line", fillWidth);
-					if (nextPixel - SW >= pixels)
-						memcpy(nextPixel, nextPixel - SW, fillWidth);
-					break;
 
-				case 0x60:
-					fillWidth = header&0x3F;
-					/* FALLTHROUGH */
-				case 0x40:
-					LOG_FF("PL FF Fill %d pixels of row with color 0x%x", fillWidth, *nextData);
-					memset(nextPixel, *nextData, fillWidth);
-					nextData++;
-					break;
-				}
-			}
-		} else {
-			LOG_FF("PL FF FAULTY END OF STREAM: %d", size);
-			return;
+/// Picture that is being decompressed. What is outside of it, is ignored.
+class Writer {
+
+	private:
+		unsigned char* pixels;
+		int            size;
+		int            position;
+
+	public:
+		Writer (void* newPixels, int newSize, int start):
+			pixels(static_cast<unsigned char*>(newPixels)), size(newSize), position(start) {}
+
+		bool atEnd () const { return position >= size; }
+		int getPosition () const { return position; }
+		void skip (int count) { position += count; }
+		int above () const { return (position >= SW) && !atEnd()? pixels[position - SW]: 0; }
+
+		void put (int value) {
+
+			if ((position >= 0) && !atEnd()) pixels[position] = value;
+
+			position++;
+
 		}
 
-		nextPixel += fillWidth;
+		void fill (int value, int count) { while (count-- > 0) put(value); }
+		void copy (Reader& reader, int count) { while (count-- > 0) put(reader.getByte()); }
+		void copyAbove (int count) { while (count-- > 0) put(above()); }
 
-		if (header & 0x80) trans = false;
-		else trans = !trans;
-	}
-
-	LOG_FF("PL FF pixels: %d", (unsigned int)(nextPixel - pixels));
-}
+};
 
 
 /**
- * Decompress JJ1 cutscene graphical data.
- *
- * @param size The size of the compressed data
- * @param frameData The compressed data
- * @param pixels Buffer to contain the decompressed data
+ * Decompress simple run-length encoded data.
  */
-void JJ1Scene::loadCompactedMem (int size, unsigned char* frameData, unsigned char* pixels) {
+void unpackRuns (Reader reader, Writer& writer) {
 
-	unsigned char* nextPixel = pixels;
-	unsigned char* endpixdata = pixels + (SW * SH);
-	unsigned char* fillstart = NULL;
-	int fillWidth;
+	while (!reader.atEnd() && !writer.atEnd()) {
 
-#if DEBUG_CM
-	FILE* out = fopen("cm-output.dat", "wb");
-	fwrite(frameData, size, 1, out);
-	fclose(out);
-#endif
+		const int code = reader.getByte();
+		const int count = code & 127;
 
-	auto fillColumns = [&](unsigned char color, int columns) {
-		LOG_CM("PL CM Fill %d columns with color 0x%x", columns, color);
+		if (!count) return;
 
-		fillstart = nextPixel;
-		while (fillstart + columns <= endpixdata) {
-			memset(fillstart, color, columns);
-			fillstart += SW;
-		}
-		if(fillstart < endpixdata) {
-			// Filling bottom row
-			memset(fillstart, color, endpixdata-fillstart);
-		}
-	};
-
-	while (size > 0) {
-
-		unsigned char header = *frameData;
-		frameData++;
-
-		if (header == 0x7F) {
-			fillWidth = loadShortMem(&frameData);
-			unsigned char fillColor = *frameData;
-			frameData++;
-			fillColumns(fillColor, fillWidth);
-
-			size -= 3;
-		} else if (header == 0xFF) {
-			fillWidth = loadShortMem(&frameData);
-			LOG_CM("PL CM Skip %d pixels", fillWidth);
-
-			size -= 2;
-		} else if (header & 0x80) {
-			fillWidth = (header - 0x80) + 1; // max 0xFE
-			LOG_CM("PL CM Skip %d pixels", fillWidth);
-		} else if (header & 0x40) {
-			unsigned char fillColor = *frameData;
-			frameData++;
-			fillWidth = (header - 0x40) + 1; // max 0x7E
-			fillColumns(fillColor, fillWidth);
-
-			size--;
-		} else {
-			fillWidth = (header & 0x3F) + 1; // max 0x3F
-			LOG_CM("PL CM Fill %d columns with raw pixels", fillWidth);
-
-			for (int col = 0; col < fillWidth; col++) {
-				unsigned char color = *frameData;
-				frameData++;
-
-				if (color != 0xFF) {
-					fillstart = nextPixel + col;
-
-					while (fillstart < endpixdata) {
-						*fillstart = color;
-						fillstart += SW;
-					}
-				}
-
-				size--;
-			}
-		}
-
-		nextPixel += fillWidth;
-		size--;
-	}
-
-	LOG_CM("PL CM pixels: %d", (unsigned int)(nextPixel - pixels));
-}
-
-
-/**
- * Load JJ1 cutscene animation.
- *
- * @param scene Object to hold animation data
- * @param f File from which to load animation
- * @param dataIndex Index
- */
-void JJ1Scene::loadAni (JJ1SceneAnimation &scene, File *f, int dataIndex) {
-
-	LOG_ANIM("ParseAni DataLen: 0x%x", f->loadShort()); // should be 0x02
-	LOG_ANIM("ParseAni Frames: %d", f->loadShort());
-	unsigned short int type = 0;
-	int loop;
-
-	while (type != EPlayListAniHeader) {
-
-		type = f->loadShort();
-
-		if (type == ESoundListAniHeader) {
-
-			/*unsigned short int offset =*/ f->loadShort();
-			unsigned char nSounds = f->loadChar();
-
-			for(loop = 0; loop < nSounds; loop++) {
-
-				char* soundName = f->loadTerminatedString();
-				LOG_ANIM("Soundname: %s", soundName);
-				resampleSound(loop, soundName, 11025);
-				delete[] soundName;
-
-			}
-
-		} else if (type == EPlayListAniHeader) {
-			int nextPos = f->tell();
-			LOG_ANIM("PL Read position: %d", nextPos);
-			f->loadShort(); // Length
-
-			palettes.emplace_back(dataIndex);
-			auto &scenePalette = palettes.back();
-			f->loadPalette(scenePalette.palette, false);
-
-#if DEBUG_ANIM
-			int items = 0;
-#endif
-			LOG_ANIM("PL Read position start: %d", f->tell());
-
-			int validValue = true;
-			while (validValue) {
-
-				unsigned short int value = f->loadShort();
-				LOG_ANIM("PL Read block start tag: 0x%x", value);
-				int size = f->loadShort();
-				LOG_ANIM("PL Anim block size: %d", size);
-				nextPos = f->tell();
-				// next pos is intial position + size and four bytes header
-				nextPos += size;
-
-				switch (value) {
-
-					case EEndAniHeader: // END MARKER
-						validValue = false;
-						break;
-
-					case E11AniHeader:
-						LOG_ANIM("PL 11 Background Type: 0");
-						scene.background = f->loadSurface(SW, SH, false);
-
-						// Use the most recently loaded palette
-						video.setPalette(scenePalette.palette);
-						break;
-
-					case E1LAniHeader:
-						{
-							LOG_ANIM("PL 1L Background Type: 0");
-							unsigned char* pixels = new unsigned char[SW* SH];
-							memset(pixels, 0, SW*SH);
-							unsigned char* frameData = f->loadBlock(size);
-							loadCompactedMem(size, frameData, pixels);
-							delete[] frameData;
-							scene.background = video.createSurface(pixels, SW, SH);
-							delete[] pixels;
-
-							// Use the most recently loaded palette
-							video.setPalette(scenePalette.palette);
-						}
-						break;
-
-					case EFullFrameAniHeader:
-						{
-							unsigned char* blockData = f->loadBlock(size);
-							scene.addFrame(EFullFrameAniHeader, blockData, size);
-						}
-						break;
-
-					case ERNAniHeader:
-					case ERBAniHeader:
-					case ERLAniHeader:
-					case EMXAniHeader:
-						LOG_DEBUG("PL Read Unsupported animation type 0x%x", value);
-						break;
-
-					case EReverseAniHeader:
-						scene.reverseAnimation = 1;
-						break;
-
-					case ERCAniHeader:
-						{
-							unsigned char* blockData = f->loadBlock(size);
-							scene.addFrame(ERCAniHeader, blockData, size);
-						}
-						break;
-
-					case ECompactedAniHeader:
-						{
-							unsigned char* blockData = f->loadBlock(size);
-							scene.addFrame(ECompactedAniHeader, blockData, size);
-						}
-						break;
-
-					case ESoundTagAniHeader:
-						{
-							auto se = static_cast<SE::Type>(f->loadChar());
-							if (!isValidSoundIndex(se)) {
-								LOG_WARN("PL Audio tag with invalid index: %d", se);
-								scene.lastFrame->soundId = SE::NONE;
-							} else {
-								LOG_ANIM("PL Audio tag with index: %d", se);
-								scene.lastFrame->soundId = se;
-							}
-							LOG_ANIM("PL Audio tag play at: 0x%x", f->loadChar());
-							LOG_ANIM("PL Audio tag play offset: 0x%x", f->loadChar());
-						}
-						break;
-
-					case E00AniHeader: // FIXME: wait command?
-						{
-							int longvalue = f->loadInt();
-
-							while (longvalue == 0) {
-
-								longvalue = f->loadInt();
-								nextPos += 4;
-
-							}
-
-							f->seek(-4, false);
-							value = longvalue;
-
-							LOG_ANIM("PL Read Long: 0x%x", value);
-						}
-						break;
-
-					default:
-
-						LOG_DEBUG("PL Read Unknown type: 0x%x", value);
-						validValue = false;
-
-						break;
-
-				}
-
-				LOG_ANIM("PL Read position after block should be: %d", nextPos);
-				f->seek(nextPos, true);
-
-#if DEBUG_ANIM
-				if(validValue)
-					items++;
-#endif
-			}
-
-			LOG_ANIM("PL Parsed through number of items skipping 0 items: %d", items);
-			LOG_ANIM("PL Read position after parsing anim blocks: %d", f->tell());
-
-		}
+		if (code & 128) writer.fill(reader.getByte(), count);
+		else writer.copy(reader, count);
 
 	}
 
@@ -433,68 +112,33 @@ void JJ1Scene::loadAni (JJ1SceneAnimation &scene, File *f, int dataIndex) {
 
 
 /**
- * Load JJ1 cutscene data.
- *
- * @param f File from which to load the data
+ * Decompress a full picture, parts of which may be the same as the row above them.
  */
-void JJ1Scene::loadData (File *f) {
+void unpackPicture (Reader reader, Writer writer) {
 
-	for (int loop = 0; loop < dataItems; loop++) {
+	while (!reader.atEnd() && !writer.atEnd()) {
 
-		f->seek(dataOffsets[loop], true); // Seek to data start
+		const int code = reader.getByte();
 
-		unsigned short int dataLen = f->loadShort(); // Get get the length of the datablock
-		if (dataLen == EAniHeader) {
+		if (code & 128) {
 
-			LOG_MAX("Data Type: ANI");
-			animations.emplace_back(loop);
-			auto &sceneAnimation = animations.back();
-			loadAni(sceneAnimation, f, loop);
+			const int count = code - 127;
+
+			writer.copyAbove((count == 128)? reader.getShort(): count);
+
+		} else if (code & 64) {
+
+			const int count = (code == 127)? reader.getShort(): code - 63;
+
+			writer.fill(reader.getByte(), count);
 
 		} else {
 
-			unsigned char type = f->loadChar();
+			for (int count = code + 1; count > 0; count--) {
 
-			switch (type) {
+				const int value = reader.getByte();
 
-				case 3:
-				case 4: // image
-				case 5:
-				case 6:
-				case 7:
-					{
-						LOG_MAX("Data Type: Image, index: %d, length: %d", loop, dataLen);
-						unsigned short int width = f->loadShort(SW); // Get width
-						unsigned short int height;
-
-						// Get height
-						if (type == 3) height = f->loadChar();
-						else height = f->loadShort(SH);
-
-						images.emplace_back(loop);
-						auto& sceneImage = images.back();
-
-						if (type >= 5 && type <= 7) {
-							f->seek(-5, false); // account for metadata 2 + 2
-							unsigned char* pixels = unpackRLE(f->loadBlock(dataLen), dataLen, width * height + 4);
-							sceneImage.image = video.createSurface(pixels + 4, width, height);
-							delete[] pixels;
-						} else {
-							sceneImage.image = f->loadSurface(width, height, false);
-						}
-					}
-					break;
-
-				default:
-
-					LOG_MAX("Data Type: Palette, index: %d, length: %d", loop, dataLen);
-					f->seek(-3, false); // fake an RLE block size marker and use first palette byte
-
-					palettes.emplace_back(loop);
-					auto& palette = palettes.back();
-					f->loadPalette(palette.palette);
-
-					break;
+				writer.put((value == 255)? writer.above(): value);
 
 			}
 
@@ -506,351 +150,275 @@ void JJ1Scene::loadData (File *f) {
 
 
 /**
- * Load JJ1 cutscene scripts.
+ * Decompress the differences to the previous frame.
  *
- * @param f File from which to load the scripts
+ * @param above Whether or not parts may be the same as the row above them
  */
-void JJ1Scene::loadScripts (File *f) {
+void unpackChanges (Reader reader, Writer writer, bool above) {
 
-	int textAlignment = 0;
-	int textFont = 0;
-	int textShadow = -1;
-	int textColour = 0;
-	int loop = 0;
+	bool skip = true;
 
-	for(auto &page : pages) {
+	while (!reader.atEnd() && !writer.atEnd()) {
 
-		SDL_Rect textRect = { 0,0,0,0 };
-		f->seek(scriptStarts[loop], true); // Seek to data start
+		if (skip) {
 
-		char tag = f->loadChar();
-		if (tag == 0x50) { // Script tag
+			const int count = reader.getByte();
 
-			int id = f->loadShort();
-			OJ_UNUSED(id);
-			LOG_SCRIPT("Script id: %d", id);
-			int palette = f->loadShort();
-			LOG_SCRIPT("Script default palette: %d", palette);
-			page.paletteIndex = palette;
+			writer.skip((count == 255)? 255 + reader.getShort(): count);
 
-			bool breakloop = false;
-			int pos = f->tell();
-
-			int textPosX = -1;
-			int textPosY = -1;
-			int extraheight = -1;
-			bool textRectValid = false;
-
-			while(!breakloop && pos < dataOffsets[0]) {
-
-				unsigned char type = f->loadChar();
-
-				switch(type) {
-
-					case ESceneYesNo:
-						{
-							page.askForYesNo = true;
-							LOG_SCRIPT("ESceneYesNo");
-						}
-						break;
-					case ESceneStopMusic:
-						{
-							page.stopMusic = true;
-							LOG_SCRIPT("ESceneStopMusic");
-						}
-						break;
-					case ESceneAnimation:
-						{
-							page.animLoops = f->loadInt();
-							page.animSpeed = f->loadShort();
-							page.animIndex = f->loadShort();
-
-							LOG_SCRIPT("ESceneAnimation: loops %d, speed %d, anim num %d",
-								page.animLoops, page.animSpeed, page.animIndex);
-						}
-						break;
-
-					case ESceneAnimationPlayAndContinue:
-						{
-							page.nextPageAfterAnim = f->loadChar();
-							LOG_SCRIPT("ESceneAnimationPlayAndContinue: %d", page.nextPageAfterAnim);
-						}
-						break;
-
-					case ESceneTransitionType:
-						{
-							page.transitionType = f->loadChar();
-							LOG_SCRIPT("ESceneTransitionType: %d", page.transitionType);
-						}
-						break;
-
-					case ESceneBackground:
-
-						page.bgX[page.backgrounds] = f->loadShort();
-						page.bgY[page.backgrounds] = f->loadShort();
-						page.bgIndex[page.backgrounds] = f->loadShort();
-
-						LOG_SCRIPT("ESceneBackground: x %d, y %d, index %d", page.bgX[page.backgrounds],
-							page.bgY[page.backgrounds], page.bgIndex[page.backgrounds]);
-
-						page.backgrounds++;
-
-						break;
-
-					case ESceneMusic:
-
-						page.musicFile = f->loadTerminatedString();
-						LOG_SCRIPT("ESceneMusic: %s", page.musicFile);
-
-						break;
-
-					case ESceneMusicTransition:
-						{
-							char musicTransition = f->loadChar();
-							// This value (-) is mentioned in the moddingwiki, though i encountered 0x45 (E) more often
-							if(musicTransition == 0x2D) {
-								page.stopMusic = true; // FIXME: maybe means actually fade?
-								LOG_SCRIPT("ESceneMusicTransition: off");
-							} else
-								LOG_TRACE("Unknown ESceneMusicTransition: 0x%x", musicTransition);
-						}
-						break;
-
-					case ESceneTextRect:
-
-						textRect.x = f->loadShort();
-						textRect.y = f->loadShort();
-						textRect.w = f->loadShort() - textRect.x;
-						textRect.h = f->loadShort() - textRect.y;
-						textRectValid = true;
-						LOG_SCRIPT("ESceneTextRect: x %d, y %d, w %d, h %d",
-							textRect.x, textRect.y, textRect.w, textRect.h);
-
-						break;
-
-					case ESceneFontDefine:
-
-						if (fonts.size() < 5) {
-							int id = f->loadShort();
-							fonts.emplace_back(id);
-							auto &sceneFont = fonts.back();
-							char *fontname = f->loadTerminatedString();
-
-							LOG_SCRIPT("ESceneFontDefine: %s with id %d", fontname, sceneFont.id);
-
-							if (strcmp(fontname, "FONT2") == 0)
-								sceneFont.font = font2;
-							else if (strcmp(fontname, "FONTBIG") == 0)
-								sceneFont.font = fontbig;
-							else if (strcmp(fontname, "FONTINY") == 0)
-								sceneFont.font = fontiny;
-							else if (strcmp(fontname, "FONTMN1") == 0)
-								sceneFont.font = fontmn1;
-							else if (strcmp(fontname, "FONTMN2") == 0)
-								sceneFont.font = fontmn2;
-							else {
-								LOG_WARN("ESceneFontDefine: Unknown font name, using font2");
-								sceneFont.font = font2;
-							}
-
-							delete[] fontname;
-						}
-						break;
-
-					case ESceneTextPosition:
-
-						textPosX = f->loadShort();
-						textPosY = f->loadShort();
-						LOG_SCRIPT("ESceneTextPosition: x %d, y %d", textPosX, textPosY);
-
-						break;
-
-					case ESceneTextColour:
-
-						textColour = f->loadShort();
-						LOG_SCRIPT("ESceneTextColour: %d", textColour);
-
-						break;
-
-					case ESceneFontFun:
-						{
-							LOG_TRACE("Unimplemented ESceneFontFun len: %d", f->loadShort());
-
-							/*while (len) {
-
-								unsigned char data = f->loadChar();
-								len--;
-
-							}*/
-						}
-						break;
-
-					case ESceneFontIndex:
-
-						textFont = f->loadShort();
-						LOG_SCRIPT("ESceneFontIndex: %d", textFont);
-
-						break;
-
-					case ESceneTextVAdjust:
-
-						extraheight = f->loadShort();
-						LOG_SCRIPT("ESceneTextVAdjust: %d", extraheight);
-
-						break;
-
-					case ESceneBackgroundFade:
-						{
-							page.backgroundFade =  f->loadShort();
-							LOG_SCRIPT("ESceneBackgroundFade: %d", page.backgroundFade);
-						}
-						break;
-
-					case ESceneTextShadow:
-						{
-							char enableShadow = f->loadChar();
-							if(enableShadow) {
-								textShadow = f->loadChar();
-							} else {
-								f->loadChar(); // Skip this value since shadows are turned off
-								textShadow = -1; // Turn off shadow , -1 means no shadow colour
-							}
-
-							LOG_SCRIPT("ESceneTextShadow: %d", textShadow);
-						}
-						break;
-
-					case ESceneTextAlign:
-
-						textAlignment = f->loadChar();
-						LOG_SCRIPT("ESceneTextAlign: %d", textAlignment);
-
-						break;
-
-					case ESceneTextAlign2:
-						{
-							char a = f->loadChar();
-							int b = f->loadShort();
-							LOG_TRACE("Unimplemented ESceneTextAlign2: a 0x%x, b 0x%x", a, b);
-						}
-						break;
-
-					case ESceneTextSomething:
-						{
-							char a = f->loadChar();
-							int b = f->loadShort();
-							LOG_TRACE("Unimplemented ESceneTextSomething: a 0x%x, b 0x%x", a, b);
-						}
-						break;
-
-					case ESceneTextLine:
-					case ESceneTextBlock:
-						{
-							unsigned char datalen = f->loadChar();
-							LOG_SCRIPT("Text len: %d", datalen);
-
-							page.texts.emplace_back();
-							auto &sceneText = page.texts.back();
-
-							if (datalen > 0) {
-								sceneText.text = reinterpret_cast<unsigned char *>(f->loadString(datalen));
-
-								// Convert number placeholders
-								if (type == ESceneTextLine) {
-									for (int textPos = 1; textPos < datalen; textPos++) {
-
-										if (sceneText.text[textPos] == 0x8B) {
-											// Current page
-											if (loop >= 9)
-												sceneText.text[textPos - 1] = ((loop + 1) / 10) + 53;
-
-											sceneText.text[textPos] = ((loop + 1) % 10) + 53;
-										} else if (sceneText.text[textPos] == 0x8A) {
-											// Number of pages
-											if (scriptItems >= 10)
-												sceneText.text[textPos - 1] = (scriptItems / 10) + 53;
-
-											sceneText.text[textPos] = (scriptItems % 10) + 53;
-										} else if (sceneText.text[textPos] == 0x8C) {
-											// FIXME: seems not used at all
-											sceneText.text[textPos-2] = '0';
-											sceneText.text[textPos-1] = '0';
-											sceneText.text[textPos] = '0';
-										} else if (sceneText.text[textPos] > 0x8C) {
-											// internal
-											sceneText.text[textPos] = '0';
-										}
-									}
-								}
-							}
-
-							sceneText.alignment = textAlignment;
-							sceneText.fontId = textFont;
-							sceneText.textColour = textColour;
-							sceneText.shadowColour = textShadow;
-
-							if(textPosX != -1) {
-
-								sceneText.x = textPosX;
-								sceneText.y = textPosY;
-								textPosX = -1;
-								textPosY = -1;
-
-							}
-
-							if(textRectValid) {
-
-								sceneText.textRect = textRect;
-								textRectValid = false;
-
-							}
-
-							if(extraheight != -1) {
-
-								sceneText.extraLineHeight = extraheight;
-								extraheight = -1;
-
-							}
-						}
-
-						break;
-
-					case ESceneTime:
-
-						page.pageTime = (f->loadShort());
-						LOG_SCRIPT("Scene time: %d", page.pageTime);
-						page.pageTime&=255;
-						break;
-
-					case ESceneBreaker:
-					case 0x3e:
-
-						pos = f->tell();
-						LOG_SCRIPT("Parse script end at position: %d, with: 0x%x", pos, type);
-						breakloop = true;
-						f->loadChar();
-
-						break;
-
-					default:
-
-						pos = f->tell();
-						LOG_SCRIPT("Parse script end at position: %d, breaker: 0x%x", pos, type);
-						breakloop = true;
-
-						break;
-
-				}
-
-				pos = f->tell();
-
-			}
-
-		} else {
-			LOG_MAX("Parse Script: %d, Unknown tag %d", loop, tag);
 		}
 
-		loop++;
+		const int code = reader.getByte();
+		int count = code & 127;
+
+		if (!code) return;
+
+		// Two changes may follow each other
+
+		skip = !(code & 128);
+
+		if (count >= 64) {
+
+			count = (count == 127)? reader.getShort(): count - 64;
+
+			const int value = reader.getByte();
+
+			if (!count) return;
+
+			writer.fill(value, count);
+
+		} else if (above && (count >= 32)) writer.copyAbove(count - 32);
+		else writer.copy(reader, count);
+
 	}
 
 }
+
+
+std::vector<unsigned char> loadData (File& file, int size) {
+
+	std::unique_ptr<unsigned char[]> data(file.loadBlock(size));
+
+	return std::vector<unsigned char>(data.get(), data.get() + size);
+
+}
+
+} // namespace
+
+
+/**
+ * Go to the image, animation or palette that the script refers to.
+ *
+ * @return File position at which to continue reading the script
+ */
+int JJ1Scene::seekData () {
+
+	const int index = file->loadShort();
+	const int position = file->tell();
+
+	file->seek(dataOffset + 2 + (index * 4), true);
+
+	const int start = file->loadInt();
+
+	file->seek(start, true);
+
+	return position;
+
+}
+
+
+/**
+ * Load an image.
+ *
+ * @return Width and height (16-bit), and pixels
+ */
+std::vector<unsigned char> JJ1Scene::loadImage () {
+
+	std::vector<unsigned char> image(PIXELS + 4);
+	const int size = file->loadShort();
+	const std::vector<unsigned char> data = loadData(*file, size);
+	Writer writer(image.data(), image.size(), 0);
+
+	unpackRuns(Reader(data), writer);
+
+	return image;
+
+}
+
+
+/**
+ * Play the sound that has been found in an animation.
+ */
+void JJ1Scene::playTaggedSound () {
+
+	const size_t sound = file->loadChar();
+	const int rate = file->loadShort();
+
+	if ((sound < 1) || (sound > soundNames.size())) return;
+
+	setSoundRate(static_cast<SE::Type>(sound), rate);
+	playSound(static_cast<SE::Type>(sound));
+
+}
+
+
+/**
+ * Load an animation, and draw its first image.
+ *
+ * @param animation The animation, the data of which starts at the current file position
+ */
+void JJ1Scene::loadAnimation (Animation& animation) {
+
+	while (file->tell() + 4 <= file->getSize()) {
+
+		const int start = file->tell();
+		const int type = file->loadShort();
+		const int size = file->loadShort();
+
+		switch (type) {
+
+			case tag('S', 'L'): // Sounds
+
+				soundNames.resize(file->loadChar());
+
+				for (size_t i = 0; i < soundNames.size(); i++) {
+
+					std::unique_ptr<char[]> name(file->loadTerminatedString());
+
+					soundNames[i] = name.get();
+					resampleSound(i, name.get(), 22000);
+
+				}
+
+				break;
+
+			case tag('S', 'T'): // Sound
+
+				playTaggedSound();
+
+				break;
+
+			case tag('M', 'X'): // Music
+				{
+					std::unique_ptr<char[]> name(file->loadString(size));
+
+					playMusic(name.get());
+				}
+
+				break;
+
+			case tag('1', '1'): // Images
+			case tag('1', 'L'):
+			case tag('F', 'F'):
+				{
+					const std::vector<unsigned char> data = loadData(*file, size);
+					Writer writer(target->pixels, PIXELS, 0);
+
+					if (type == tag('1', '1')) unpackRuns(Reader(data), writer);
+					else if (type == tag('1', 'L')) unpackPicture(Reader(data), writer);
+					else unpackChanges(Reader(data), writer, true);
+				}
+
+				animation.image = start;
+				animation.frames = animation.next = file->tell();
+
+				return;
+
+			default: // The palette, which the script sets, or unknown
+
+				break;
+
+		}
+
+		file->seek(start + 4 + size, true);
+
+	}
+
+}
+
+
+/**
+ * Draw the next frame of an animation.
+ *
+ * @param animation The animation
+ */
+void JJ1Scene::playAnimation (Animation& animation) {
+
+	file->seek(animation.next, true);
+
+	while (file->tell() + 4 <= file->getSize()) {
+
+		const int start = file->tell();
+		const int type = file->loadShort();
+		const int size = file->loadShort();
+
+		animation.next = start + 4 + size;
+
+		switch (type) {
+
+			case tag('S', 'T'): // Sound
+
+				playTaggedSound();
+
+				break;
+
+			case tag('R', 'R'): // Start again
+
+				animation.next = animation.image;
+
+				break;
+
+			case 0: // Nothing changes
+
+				return;
+
+			case tag('R', 'B'): // Changes, the last of the animation
+			case tag('R', 'C'):
+			case tag('R', 'L'):
+
+				animation.next = animation.frames;
+
+				/* FALLTHROUGH */
+
+			case tag('P', 'B'): // Changes
+			case tag('F', 'F'):
+			case tag('1', '1'): // Images
+			case tag('R', 'N'):
+			case tag('1', 'L'):
+			case tag(']', '['):
+				{
+					const std::vector<unsigned char> data = loadData(*file, size);
+					Writer writer(target->pixels, PIXELS, 0);
+					Writer offsetWriter(target->pixels, PIXELS, animation.offset);
+
+					if ((type == tag('R', 'B')) || (type == tag('P', 'B')))
+						unpackChanges(Reader(data), offsetWriter, false);
+					else if ((type == tag('R', 'C')) || (type == tag('F', 'F')))
+						unpackChanges(Reader(data), writer, true);
+					else if ((type == tag('1', '1')) || (type == tag('R', 'N')))
+						unpackRuns(Reader(data), offsetWriter);
+					else unpackPicture(Reader(data), writer);
+				}
+
+				return;
+
+			case tag('_', 'E'): // End
+
+				animation.active = false;
+
+				return;
+
+			default: // Unknown
+
+				break;
+
+		}
+
+		file->seek(animation.next, true);
+
+	}
+
+	animation.active = false;
+
+}
+

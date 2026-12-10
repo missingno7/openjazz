@@ -501,10 +501,11 @@ Point Font::showStringCentered (const char *s) {
  * @param string The JJ1 cutstring to draw
  * @param x The x-coordinate at which to draw the string
  * @param y The y-coordinate at which to draw the string
+ * @param surface The surface to draw to
  *
  * @return The x-coordinate of the end of the string
  */
-int Font::showSceneString (const unsigned char* string, int x, int y) {
+int Font::showSceneString (const unsigned char* string, int x, int y, SDL_Surface* surface) {
 	if (!isOk) return x;
 
 	// Determine the position at which to draw the first character
@@ -517,7 +518,7 @@ int Font::showSceneString (const unsigned char* string, int x, int y) {
 		SDL_Rect dst = { offset, y, 0, 0 };
 
 		// use space for invalid characters
-		if (string[i] >= nCharacters) {
+		if ((string[i] >= nCharacters) || !atlasRects[string[i]].w) {
 			offset += spaceWidth;
 			continue;
 		}
@@ -525,7 +526,7 @@ int Font::showSceneString (const unsigned char* string, int x, int y) {
 		int c = string[i];
 
 		// Draw the character to the screen
-		SDL_BlitSurface(characterAtlas, &atlasRects[c], canvas, &dst);
+		SDL_BlitSurface(characterAtlas, &atlasRects[c], surface, &dst);
 
 		offset += atlasRects[c].w + sceneStringPadding;
 	}
@@ -711,7 +712,7 @@ int Font::getSceneStringWidth (const unsigned char *string) {
 	for (int i = 0; string[i]; i++) {
 
 		// use space for invalid characters
-		if (string[i] >= nCharacters) {
+		if ((string[i] >= nCharacters) || !atlasRects[string[i]].w) {
 			stringWidth += spaceWidth;
 			continue;
 		}

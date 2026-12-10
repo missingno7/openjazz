@@ -659,6 +659,26 @@ void resampleSounds() {
 
 
 /**
+ * Set the speed of a sound clip.
+ *
+ * @param se Number of the sound
+ * @param rate Samples per second
+ *
+ * @return The previous rate
+ */
+int setSoundRate(SE::Type se, int rate) {
+	LockAudio();
+
+	const int oldRate = sounds[se].rate;
+	sounds[se].rate = rate;
+
+	UnlockAudio();
+
+	return oldRate;
+}
+
+
+/**
  * Delete sound effect data.
  */
 void freeSounds() {

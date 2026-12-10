@@ -20,7 +20,7 @@
  * the GNU General Public License, version 2.0
  *
  * @par Description:
- * Deals with the displaying and freeing of the cutscenes.
+ * Deals with the playing of cutscenes.
  *
  */
 
@@ -29,174 +29,64 @@
 
 #include "io/controls.h"
 #include "io/gfx/font.h"
-#include "io/gfx/paletteeffects.h"
-#include "io/gfx/video.h"
-#include "io/sound.h"
-#include "loop.h"
-#include "util.h"
 #include "io/log.h"
+#include "io/sound.h"
+#include "menu/jj1menu.h"
+#include "util.h"
 
-#include <string.h>
-#include <algorithm> // std::find_if
-
-
-/**
- * Create a JJ1 cutscne frame.
- *
- * @param newFrameType The type of the frame
- * @param newFrameData The frame's data buffer
- * @param newFrameSize The size of the frame's data buffer
- */
-JJ1SceneFrame::JJ1SceneFrame(int newFrameType, unsigned char* newFrameData, int newFrameSize) :
-	next(nullptr), prev(nullptr), frameData(newFrameData),
-	frameSize(newFrameSize), frameType(newFrameType), soundId(SE::NONE) {
-
-}
+#include <algorithm>
+#include <cstdlib>
+#include <cstring>
 
 
-/**
- * Delete the JJ1 cutscene frame.
- */
-JJ1SceneFrame::~JJ1SceneFrame() {
-	delete[] frameData;
-}
+namespace {
 
+constexpr int PAGES_OFFSET = 25; ///< File position of the list of pages
 
-/**
- * Add a frame to the JJ1 cutscene animation.
- *
- * @param frameType The type of the frame
- * @param frameData The frame's data buffer
- * @param frameSize The size of the frame's data buffer
- */
-void JJ1SceneAnimation::addFrame(int frameType, unsigned char* frameData, int frameSize) {
+constexpr int FADE_STEPS = 15;
 
-	JJ1SceneFrame* frame = new JJ1SceneFrame(frameType, frameData, frameSize);
+/// How pages appear
+enum Transition {
+	FADE = 0,
+	WIPE = 2,
+	CUT = 4 ///< The page is not faded out, either
+};
 
-	if(sceneFrames == NULL) {
+/// What scripts consist of
+enum Command : unsigned char {
+	PALETTE = 'P',
+	IMAGE = 'L',
+	ANIMATION = 0xA6,
+	PLAY_ANIMATION = 0xA7,
+	DARKEN = 0xB1,
+	LOAD_FONT = 'X',
+	SELECT_FONT = 'F',
+	TEXT = '@',
+	TEXT_NUMBERS = '^',
+	TEXT_WINDOW = 'W',
+	TEXT_POSITION = 'G',
+	TEXT_ALIGN = 'J',
+	TEXT_COLOUR = 'A',
+	TEXT_SHADOW = 0xDB,
+	LINE_SPACING = '_',
+	MUSIC = '*',
+	STOP_MUSIC = '-',
+	TRANSITION = '?',
+	SHOW = 'S',
+	TIMEOUT = ']',
+	QUESTION = '#',
+	LAST_PAGE = 'Q',
+	HOLD = '>',
+	END = 'E'
+};
 
-		sceneFrames = frame;
+// Placeholders in text
+constexpr unsigned char TEXT_PAGES = 0x8A;
+constexpr unsigned char TEXT_PAGE = 0x8B;
 
-	} else {
+constexpr unsigned char GLYPH_0 = 53;
 
-		frame->prev = lastFrame;
-		lastFrame->next = frame;
-
-	}
-
-	lastFrame = frame;
-	frames++;
-
-}
-
-
-/**
- * Create a JJ1 cutscene animation.
- */
-JJ1SceneAnimation::JJ1SceneAnimation (int id) :
-	sceneFrames(nullptr), lastFrame(nullptr), background(nullptr),
-	id(id), frames(0), reverseAnimation(0) {
-
-	scratch = video.createSurface(nullptr, SW, SH);
-}
-
-
-/**
- * Delete the JJ1 cutscene animation.
- */
-JJ1SceneAnimation::~JJ1SceneAnimation () {
-	if(sceneFrames) {
-		JJ1SceneFrame* frame = sceneFrames;
-		JJ1SceneFrame* nextFrame = NULL;
-		while(frame) {
-			nextFrame = frame->next;
-			delete frame;
-			frame = NULL;
-			frame = nextFrame;
-		}
-	}
-
-	video.destroySurface(background);
-	video.destroySurface(scratch);
-}
-
-
-/**
- * Create a JJ1 cutscene image.
- */
-JJ1SceneImage::JJ1SceneImage (int id) :
-	image(nullptr), id(id) {
-
-}
-
-
-/**
- * Delete the JJ1 cutscene image.
- */
-JJ1SceneImage::~JJ1SceneImage () {
-	video.destroySurface(image);
-}
-
-
-/**
- * Create a JJ1 cutscene palette.
- */
-JJ1ScenePalette::JJ1ScenePalette(int id) :
-	id(id) {
-
-}
-
-/**
- * Create a JJ1 cutscene font.
- */
-JJ1SceneFont::JJ1SceneFont(int id) :
-	id(id) {
-
-}
-
-/**
- * Create a JJ1 cutscene text object.
- */
-JJ1SceneText::JJ1SceneText() :
-	text(nullptr), alignment(0), fontId(-1), x(-1), y(-1),
-	textRect({-1, -1, 0, 0}), extraLineHeight(-1),
-	textColour(0), shadowColour(-1) {
-
-}
-
-
-/**
- * Delete the JJ1 cutscene text object.
- */
-JJ1SceneText::~JJ1SceneText() {
-	if (text) {
-		delete[] text;
-		text = nullptr;
-	}
-}
-
-
-/**
- * Create a JJ1 cutscene page.
- */
-JJ1ScenePage::JJ1ScenePage() :
-	backgrounds(0), animLoops(0), animSpeed(0), animIndex(-1), // no anim
-	nextPageAfterAnim(0), pageTime(0), musicFile(nullptr), paletteIndex(0),
-	askForYesNo(false), stopMusic(false), backgroundFade(255), transitionType(0)
-	{
-
-}
-
-
-/**
- * Delete the JJ1 cutscene page.
- */
-JJ1ScenePage::~JJ1ScenePage() {
-	if (musicFile) {
-		delete[] musicFile;
-		musicFile = nullptr;
-	}
-}
+} // namespace
 
 
 /**
@@ -204,381 +94,622 @@ JJ1ScenePage::~JJ1ScenePage() {
  *
  * @param fileName Name of the file containing the cutscene data
  */
-JJ1Scene::JJ1Scene (const char * fileName) {
+JJ1Scene::JJ1Scene (const char* fileName) : file(std::make_unique<File>(fileName, PATH_TYPE_GAME)),
+	page(video.createSurface(nullptr, SW, SH)), target(page), pages(0), dataOffset(0), currentPage(1), fonts{},
+	font(nullptr), textColour(0), shadowColour(-1), textAlign(0), lineSpacing(0), transition(FADE),
+	lastPage(false), answeredYes(false) {
 
-	FilePtr file;
 	LOG_TRACE("Scene: %s", fileName);
 
-	try {
+	memset(palette, 0, sizeof(palette));
 
-		file = std::make_unique<File>(fileName, PATH_TYPE_GAME);
+	// Check scene file
 
-	} catch (int e) {
+	std::unique_ptr<char[]> identifier(file->loadString(19));
 
-		throw;
+	if (strncmp(identifier.get(), "Digital Dimensions\x1A", 19) != 0) {
 
-	}
-
-	// Checking scene file
-	char *identifier1 = file->loadString(18);
-	char identifier2 = file->loadChar();
-	if (strncmp(identifier1, "Digital Dimensions", 18) != 0 || identifier2 != 0x1A) {
 		LOG_ERROR("Scene not valid!");
-		delete[] identifier1;
+
 		return;
-	}
-	delete[] identifier1;
 
-	signed long int dataOffset = file->loadInt(); // Get offset pointer to first data block
-
-	scriptItems = file->loadShort(); // Get number of script items
-	scriptStarts.resize(scriptItems);
-	pages.resize(scriptItems);
-	LOG_TRACE("Scene: Script items: %d", scriptItems);
-	for (int i = 0; i < scriptItems; i++) {
-		scriptStarts[i] = file->loadInt(); // Load offset to script
-		//LOG_MAX("scriptStart: %ld", scriptStarts[i]);
 	}
 
-	// Seek to datastart now
-	file->seek(dataOffset, true); // Seek to data offsets
-	dataItems = file->loadShort() + 1; // Get number of data items
-	LOG_TRACE("Scene: Data items: %d", dataItems);
-	dataOffsets.resize(dataItems);
-	for (int i = 0; i < dataItems; i++) {
-		dataOffsets[i] = file->loadInt(); // Load offset to script
-		//LOG_MAX("dataOffsets: %ld", dataOffsets[i]);
-	}
+	dataOffset = file->loadInt();
+	pages = file->loadShort();
 
-	loadData(file.get());
-	loadScripts(file.get());
+}
+
+
+/**
+ * Delete the JJ1 cutscene.
+ */
+JJ1Scene::~JJ1Scene () {
+
+	video.destroySurface(page);
+
+	// The scene's own sounds have replaced others
+	if (!soundNames.empty()) resampleSounds();
+
 }
 
 
 /**
  * Play the JJ1 cutscene.
  *
- * @return Error code
+ * @return Error code, JJ1_SCENE_YES if a question has been answered with yes
  */
 int JJ1Scene::play () {
 
-	bool answeredYes = false;
+	int ret = E_NONE;
 
-	SDL_Rect dst;
-	unsigned int sceneIndex = 0;
-	JJ1SceneFrame* currentFrame = NULL;
-	auto sceneAnimation = animations.end();
-	PaletteEffect* paletteEffect = NULL;
-	int	frameDelay = 0;
-	int prevFrame = 0;
-	int continueToNextPage = 0;
+	while ((ret == E_NONE) && !lastPage && (currentPage <= pages)) ret = playPage();
 
-	unsigned int pageTime = pages[sceneIndex].pageTime;
-	unsigned int lastTicks = globalTicks;
-	int newpage = true;
-	SDL_Rect textRect = {0, 0, SW, SH};
+	if (ret == E_QUIT) return E_QUIT;
 
-	video.clearScreen(0);
-	video.moviePlayback(true);
+	return answeredYes? JJ1_SCENE_YES: E_NONE;
+
+}
+
+
+/**
+ * Play the current page, and choose the next.
+ *
+ * @return Error code, E_RETURN if the scene ends
+ */
+int JJ1Scene::playPage () {
+
+	for (Animation& animation: animations) animation = {};
+
+	windowLeft = windowTop = 0;
+	windowRight = SW - 1;
+	windowBottom = SH - 1;
+	textX = textY = 0;
+	question = false;
+	musicStops = false;
+	keysTurnPages = true;
+	timeout = 0;
+
+	movie.restartClock();
+
+	target = page;
+	memset(page->pixels, 0, page->pitch * page->h);
+
+	file->seek(PAGES_OFFSET + ((currentPage - 1) * 4), true);
+
+	const int position = file->loadInt();
+
+	if (runScript(position) == E_QUIT) return E_QUIT;
+
+	const int ret = waitForEnd();
+
+	if (ret == E_QUIT) return E_QUIT;
+
+	if ((transition != CUT) && (jj1menu::fade(palette, false, FADE_STEPS) == E_QUIT)) return E_QUIT;
+
+	if (musicStops) stopMusic();
+
+	return ret;
+
+}
+
+
+/**
+ * Do what the script of a page says.
+ *
+ * @param position File position of the script
+ *
+ * @return Error code
+ */
+int JJ1Scene::runScript (int position) {
+
+	const int size = file->getSize();
+
+	file->seek(position, true);
+
+	while (file->tell() < size) {
+
+		const unsigned char command = file->loadChar();
+
+		switch (command) {
+
+			case PALETTE:
+
+				currentPage = file->loadShort();
+				position = seekData();
+				file->loadPalette(palette);
+				file->seek(position, true);
+
+				break;
+
+			case IMAGE:
+				{
+					const int x = static_cast<short int>(file->loadShort());
+					const int y = static_cast<short int>(file->loadShort());
+
+					position = seekData();
+					drawImage(loadImage(), x, y);
+					file->seek(position, true);
+				}
+
+				break;
+
+			case ANIMATION:
+				{
+					Animation& animation = animations[file->loadChar() % ANIMATIONS];
+
+					animation = {};
+					animation.offset = file->loadShort();
+					animation.offset += file->loadShort() * SW;
+
+					const int rate = file->loadChar();
+
+					if (rate) animation.interval = JJ1Movie::FRAME_RATE / rate;
+
+					position = seekData();
+					loadAnimation(animation);
+					file->seek(position, true);
+				}
+
+				break;
+
+			case PLAY_ANIMATION:
+
+				animations[file->loadChar() % ANIMATIONS].active = true;
+
+				break;
+
+			case DARKEN:
+
+				darken(file->loadShort());
+
+				break;
+
+			case LOAD_FONT:
+				{
+					const int id = file->loadShort() % FONTS;
+					std::unique_ptr<char[]> name(file->loadTerminatedString());
+
+					if (!fonts[id]) {
+
+						if (!strcmp(name.get(), "FONTBIG")) fonts[id] = fontbig;
+						else if (!strcmp(name.get(), "FONTINY")) fonts[id] = fontiny;
+						else if (!strcmp(name.get(), "FONTMN1")) fonts[id] = fontmn1;
+						else if (!strcmp(name.get(), "FONTMN2")) fonts[id] = fontmn2;
+						else fonts[id] = font2;
+
+					}
+
+					font = fonts[id];
+				}
+
+				break;
+
+			case SELECT_FONT:
+
+				font = fonts[file->loadShort() % FONTS];
+
+				break;
+
+			case TEXT:
+			case TEXT_NUMBERS:
+
+				drawText(command == TEXT_NUMBERS);
+
+				break;
+
+			case TEXT_WINDOW:
+
+				textX = windowLeft = file->loadShort();
+				textY = windowTop = file->loadShort();
+				windowRight = file->loadShort();
+				windowBottom = file->loadShort();
+
+				break;
+
+			case TEXT_POSITION:
+
+				textX = static_cast<short int>(file->loadShort());
+				textY = static_cast<short int>(file->loadShort());
+
+				break;
+
+			case TEXT_ALIGN:
+
+				textAlign = file->loadChar();
+
+				break;
+
+			case TEXT_COLOUR:
+
+				textColour = file->loadShort() & 255;
+
+				break;
+
+			case TEXT_SHADOW:
+				{
+					const bool shadow = file->loadChar();
+					const int colour = file->loadChar();
+
+					shadowColour = shadow? colour: -1;
+				}
+
+				break;
+
+			case LINE_SPACING:
+
+				lineSpacing = static_cast<short int>(file->loadShort());
+
+				break;
+
+			case MUSIC:
+				{
+					std::unique_ptr<char[]> name(file->loadTerminatedString());
+
+					playMusic(name.get());
+				}
+
+				break;
+
+			case STOP_MUSIC:
+
+				musicStops = true;
+
+				break;
+
+			case TRANSITION:
+
+				transition = file->loadChar();
+
+				break;
+
+			case SHOW:
+
+				if (reveal() == E_QUIT) return E_QUIT;
+
+				break;
+
+			case TIMEOUT:
+
+				timeout = file->loadChar();
+				timeoutStart = SDL_GetTicks();
+				keysTurnPages = file->loadChar();
+
+				break;
+
+			case QUESTION:
+
+				question = true;
+
+				break;
+
+			case LAST_PAGE:
+
+				lastPage = true;
+
+				break;
+
+			case HOLD: // Has no effect
+
+				break;
+
+			case END:
+
+				return reveal();
+
+			default: // The original has some more, but no scene uses them
+
+				LOG_WARN("Scene: Unknown command 0x%x", command);
+
+				break;
+
+		}
+
+	}
+
+	return reveal();
+
+}
+
+
+/**
+ * Show a page. Afterwards, anything is drawn to the screen.
+ *
+ * @return Error code
+ */
+int JJ1Scene::reveal () {
+
+	if (target != page) return E_NONE;
+
+	target = movie.getPicture();
+
+	video.setPalette(palette);
+
+	if (transition == WIPE) return wipe();
+
+	SDL_BlitSurface(page, nullptr, target, nullptr);
+	movie.draw();
+
+	if (transition == CUT) return E_NONE;
+
+	return jj1menu::fade(palette, true, FADE_STEPS);
+
+}
+
+
+/**
+ * Show a page by a growing circle.
+ *
+ * @return Error code
+ */
+int JJ1Scene::wipe () {
+
+	unsigned char* const dst = static_cast<unsigned char*>(target->pixels);
+	const unsigned char* const src = static_cast<unsigned char*>(page->pixels);
+
+	const auto copy = [&](int x, int y) {
+
+		x += SW / 2;
+		y += SH / 2;
+
+		if ((x < 0) || (x >= SW) || (y < 0) || (y >= SH)) return;
+
+		// Two pixels, so that there are no gaps between circles
+
+		for (int offset = (y * SW) + x, end = std::min(offset + 2, SW * SH); offset < end; offset++)
+			dst[offset] = src[offset];
+
+	};
+
+	memset(dst, 0, SW * SH);
+
+	for (int radius = 0; radius < 222; radius++) {
+
+		int x = radius;
+
+		for (int y = 0, error = 0; y <= x; y++) {
+
+			for (int side = 0; side < 4; side++) {
+
+				const int signX = (side & 1)? 1: -1;
+				const int signY = (side & 2)? 1: -1;
+
+				copy(x * signX, y * signY);
+				copy(y * signX, x * signY);
+
+			}
+
+			error += (y * 2) + 1;
+
+			if (error > radius) error -= (x-- * 2) + 2;
+
+		}
+
+		if ((radius % 3 == 2) && (movie.show() == E_QUIT)) return E_QUIT;
+
+	}
+
+	return E_NONE;
+
+}
+
+
+/**
+ * Wait until the player or the time that has passed ends the page.
+ *
+ * @return Error code, E_RETURN if the scene ends
+ */
+int JJ1Scene::waitForEnd () {
 
 	while (true) {
 
-		bool upOrLeft = false;
-		bool downOrRight = false;
+		const bool animated = playAnimations();
+
+		if (movie.show() == E_QUIT) return E_QUIT;
+
 		int x, y;
-
-		if (loop(NORMAL_LOOP, paletteEffect) == E_QUIT) {
-
-			if (paletteEffect) delete paletteEffect;
-			video.moviePlayback(false);
-
-			return E_QUIT;
-
-		}
 
 		controls.getCursor(x, y);
 
 		x -= (canvasW - SW) >> 1;
 		y -= (canvasH - SH) >> 1;
 
-		downOrRight = controls.wasCursorReleased();
+		const bool clicked = controls.wasCursorReleased();
+		const bool leave = controls.release(C_ESCAPE) ||
+			(clicked && (x >= 0) && (x < 100) && (y >= SH - 12) && (y < SH));
+		bool next = false;
 
-		if (controls.release(C_ESCAPE) ||
-			(controls.release(C_NO) && pages[sceneIndex].askForYesNo) ||
-			(downOrRight && (x >= 0) && (x < 100) && (y >= SH - 12) && (y < SH))) {
+		if (question) {
 
-			if (paletteEffect) delete paletteEffect;
-			video.moviePlayback(false);
+			if (leave || controls.release(C_NO)) return E_RETURN;
+
+			if (clicked || jj1menu::accept() || controls.release(C_YES) || controls.releaseKey('z'))
+				answeredYes = next = true;
+
+		} else {
+
+			if (leave) return E_RETURN;
+
+			if (keysTurnPages) {
+
+				if (controls.release(C_UP) || controls.release(C_LEFT) || controls.releaseKey(SDLK_PAGEUP)) {
+
+					if (currentPage > 1) {
+
+						currentPage--;
+						lastPage = false;
+
+						return E_NONE;
+
+					}
+
+				} else if (clicked || jj1menu::accept() || controls.release(C_DOWN) || controls.release(C_RIGHT) ||
+					controls.releaseKey(SDLK_PAGEDOWN)) next = true;
+
+			}
+
+			// The original counts BIOS ticks
+
+			if (timeout) next = next || ((SDL_GetTicks() - timeoutStart) * 91 / 5000 > timeout * 18);
+			else next = next || (!animated && !keysTurnPages);
+
+		}
+
+		if (next) {
+
+			currentPage++;
 
 			return E_NONE;
 
 		}
 
-		SDL_Delay(T_MENU_FRAME);
+	}
 
+}
 
-		if(pages[sceneIndex].askForYesNo) {
-			downOrRight |= controls.release(C_ENTER) || controls.release(C_YES);
-			if (downOrRight) answeredYes = true;
-		} else {
-			upOrLeft = (controls.release(C_UP) || controls.release(C_LEFT));
-			downOrRight |= (controls.release(C_RIGHT) || controls.release(C_DOWN) || controls.release(C_ENTER));
-		}
 
-		if ((sceneIndex > 0 && upOrLeft) ||
-			 downOrRight || continueToNextPage ||
-			((globalTicks-lastTicks) >= pageTime * 1000 && pageTime != 256 && pageTime != 0)) {
+/**
+ * Play the animations of the page.
+ *
+ * @return Whether or not there are any
+ */
+bool JJ1Scene::playAnimations () {
 
-			if(pages[sceneIndex].stopMusic) {
-				stopMusic();
-			}
+	bool active = false;
 
-			if (upOrLeft && (sceneIndex > 0)) sceneIndex--;
-			else sceneIndex++;
+	for (Animation& animation: animations) {
 
-			if (sceneIndex == scriptItems) {
+		if (!animation.active) continue;
 
-				if (paletteEffect) delete paletteEffect;
-				video.moviePlayback(false);
+		active = true;
 
-				return answeredYes? JJ1_SCENE_YES: E_NONE;
+		if (movie.getTime() - animation.shown > animation.interval) {
 
-			}
+			animation.shown = movie.getTime();
+			playAnimation(animation);
 
-			lastTicks = globalTicks;
-			// Get bg for this page
-			newpage = true;
-
-			pageTime = pages[sceneIndex].pageTime;
-			continueToNextPage = 0;
-		}
-
-		if (newpage) {
-
-			// Always fade out to black
-			if(sceneIndex > 0 && pages[sceneIndex].backgroundFade > 0) {
-				if (paletteEffect) delete paletteEffect;
-				paletteEffect = new FadeOutPaletteEffect(pages[sceneIndex].backgroundFade, NULL);
-			}
-
-			textRect.x = 0;
-			textRect.y = 0;
-			textRect.w = SW;
-			textRect.h = SH;
-
-			auto scenePalette = std::find_if(palettes.begin(), palettes.end(),
-				[&](const auto& pal) { return pal.id == pages[sceneIndex].paletteIndex; });
-			if (scenePalette != palettes.end()) {
-
-				video.setPalette(scenePalette->palette);
-
-				// setup transition animation
-				switch(pages[sceneIndex].transitionType) {
-				case 0:
-					// Fade in from black
-					if(pages[sceneIndex].backgroundFade > 0) {
-						if (paletteEffect) delete paletteEffect;
-						paletteEffect = new FadeInPaletteEffect(pages[sceneIndex].backgroundFade, NULL);
-					}
-					break;
-
-				case 1:
-					// Speckle
-					LOG_TRACE("Scene: Speckle transition unimplemented.");
-					break;
-
-				case 2:
-					// Circle
-					LOG_TRACE("Scene: Circle transition unimplemented.");
-					break;
-				}
-			}
-
-			if(pages[sceneIndex].musicFile) {
-				playMusic(pages[sceneIndex].musicFile);
-			}
-
-			newpage = false;
-
-		}
-
-		// First draw the backgrounds associated with this page
-		if (pages[sceneIndex].backgrounds > 0) {
-
-			for (int bg = 0; bg < pages[sceneIndex].backgrounds; bg++) {
-
-				const auto sceneImage = std::find_if(images.begin(), images.end(),
-					[&](const auto& img) { return img.id == pages[sceneIndex].bgIndex[bg]; });
-				if (sceneImage != images.end()) {
-
-					dst.x = pages[sceneIndex].bgX[bg] + ((canvasW - SW) >> 1);
-					dst.y = pages[sceneIndex].bgY[bg] + ((canvasH - SH) >> 1);
-					SDL_BlitSurface(sceneImage->image, nullptr, canvas, &dst);
-
-				}
-
-			}
-
-		} else if (pages[sceneIndex].animIndex != -1) {
-
-			if (currentFrame == NULL) {
-
-				sceneAnimation = std::find_if(animations.begin(), animations.end(),
-					[&](const auto& anim) { return anim.id == pages[sceneIndex].animIndex; });
-				if (sceneAnimation != animations.end() && sceneAnimation->background) {
-
-					dst.x = (canvasW - SW) >> 1;
-					dst.y = (canvasH - SH) >> 1;
-					frameDelay = 1000 / (pages[sceneIndex].animSpeed >> 8);
-					SDL_BlitSurface(sceneAnimation->background, NULL, canvas, &dst);
-					SDL_BlitSurface(sceneAnimation->background, NULL, sceneAnimation->scratch, NULL);
-					currentFrame = sceneAnimation->sceneFrames;
-					SDL_Delay(frameDelay);
-
-				}
-
-			} else {
-
-				// Upload pixel data to the surface
-				if (SDL_MUSTLOCK(sceneAnimation->scratch)) SDL_LockSurface(sceneAnimation->scratch);
-
-				switch (currentFrame->frameType) {
-
-					case ECompactedAniHeader:
-
-						loadCompactedMem(currentFrame->frameSize, currentFrame->frameData, static_cast<unsigned char*>(sceneAnimation->scratch->pixels));
-
-						break;
-
-					case EFullFrameAniHeader:
-
-						loadFullFrameMem(currentFrame->frameSize, currentFrame->frameData, static_cast<unsigned char*>(sceneAnimation->scratch->pixels));
-
-						break;
-
-					default:
-
-						LOG_DEBUG("Scene::Play unknown type: %d", currentFrame->frameType);
-
-						break;
-
-				}
-
-				if (SDL_MUSTLOCK(sceneAnimation->scratch)) SDL_UnlockSurface(sceneAnimation->scratch);
-
-				dst.x = (canvasW - SW) >> 1;
-				dst.y = (canvasH - SH) >> 1;
-				SDL_BlitSurface(sceneAnimation->scratch, NULL, canvas, &dst);
-
-				playSound(currentFrame->soundId);
-
-				if (prevFrame) currentFrame = currentFrame->prev;
-				else currentFrame = currentFrame->next;
-
-				SDL_Delay(frameDelay);
-
-				if (currentFrame == NULL && sceneAnimation->reverseAnimation) {
-
-					//prevFrame = 1 - prevFrame;
-
-					/*if(prevFrame) currentFrame = lastFrame->prev;
-					else currentFrame = lastFrame->next;*/
-					currentFrame = NULL;//sceneAnimation->sceneFrames;
-
-				} else if (currentFrame == NULL && !pageTime && !pages[sceneIndex].askForYesNo && pages[sceneIndex].nextPageAfterAnim) {
-
-					continueToNextPage = 1;
-
-				}
-
-			}
-
-		} else video.clearScreen(0);
-
-
-		// Draw the texts associated with this page
-		x = 0;
-		y = 0;
-		int extraLineHeight = 0;
-
-		for (const auto& sceneText : pages[sceneIndex].texts) {
-
-			const auto sceneFont = std::find_if(fonts.begin(), fonts.end(),
-				[&](const auto& fnt) { return fnt.id == sceneText.fontId; });
-			if (sceneFont != fonts.end()) {
-				Font* font = sceneFont->font;
-
-				if (sceneText.x != -1) {
-
-					x = sceneText.x;
-					y = sceneText.y;
-
-				}
-
-				if (sceneText.textRect.x != -1) {
-
-					textRect = sceneText.textRect;
-					x = 0;
-					y = 0;
-
-				}
-
-				if (sceneText.extraLineHeight != -1) {
-
-					extraLineHeight = sceneText.extraLineHeight;
-
-				}
-
-				// Actual drawing is only needed when there is text provided
-				if(sceneText.text) {
-					int xOffset = ((canvasW - SW) >> 1) + textRect.x + x;
-					int yOffset = ((canvasH - SH) >> 1) + textRect.y + y;
-
-					switch (sceneText.alignment) {
-
-						case 0: // left
-
-							break;
-
-						case 1: // right
-
-							xOffset += textRect.w - font->getSceneStringWidth(sceneText.text);
-
-							break;
-
-						case 2: // center
-
-							xOffset += (textRect.w - font->getSceneStringWidth(sceneText.text)) >> 1;
-
-							break;
-
-					}
-
-					// Drop shadow
-					if(sceneText.shadowColour != -1) {
-						font->mapPalette(0, MAX_PALETTE_COLORS, 0, 1);
-						font->showSceneString(sceneText.text, xOffset - 1, yOffset + 2);
-						font->restorePalette();
-					}
-
-					// Text itself
-					if(sceneText.textColour) {
-						font->mapPalette(0, MAX_PALETTE_COLORS, sceneText.textColour, MAX_PALETTE_COLORS);
-					}
-					font->showSceneString(sceneText.text, xOffset, yOffset);
-					if(sceneText.textColour) {
-						font->restorePalette();
-					}
-				}
-
-				y += extraLineHeight + font->getHeight();
-			}
 		}
 
 	}
 
-	video.moviePlayback(false);
-
-	return E_NONE;
+	return active;
 
 }
+
+
+/**
+ * Draw an image. There are no transparent pixels.
+ *
+ * @param image The image
+ * @param x X-coordinate
+ * @param y Y-coordinate
+ */
+void JJ1Scene::drawImage (const std::vector<unsigned char>& image, int x, int y) {
+
+	const int width = image[0] | (image[1] << 8);
+	const int height = image[2] | (image[3] << 8);
+
+	if (!width || ((width * height) + 4 > static_cast<int>(image.size()))) return;
+
+	SDL_Surface* surface = video.createSurface(image.data() + 4, width, height);
+	SDL_Rect dst = {x, y, 0, 0};
+
+	SDL_BlitSurface(surface, nullptr, target, &dst);
+	video.destroySurface(surface);
+
+}
+
+
+/**
+ * Draw a line of text, and go to the next line.
+ *
+ * @param numbers Whether or not the text contains placeholders for numbers
+ */
+void JJ1Scene::drawText (bool numbers) {
+
+	std::string text;
+
+	for (int length = file->loadChar(); length > 0; length--) {
+
+		const unsigned char glyph = file->loadChar();
+
+		if (numbers && ((glyph == TEXT_PAGES) || (glyph == TEXT_PAGE))) {
+
+			for (char digit: std::to_string((glyph == TEXT_PAGES)? pages: currentPage))
+				text += static_cast<char>(digit - '0' + GLYPH_0);
+
+		} else text += static_cast<char>(glyph);
+
+	}
+
+	if (!font) return;
+
+	if (!text.empty()) {
+
+		const unsigned char* const glyphs = reinterpret_cast<const unsigned char*>(text.c_str());
+		const int width = font->getSceneStringWidth(glyphs);
+
+		if (textAlign == 1) textX = windowRight - width;
+		else if (textAlign == 2) textX = ((windowRight - windowLeft + 1) / 2) - (width / 2);
+
+		if (shadowColour >= 0) {
+
+			font->mapPalette(0, MAX_PALETTE_COLORS, shadowColour, 1);
+			font->showSceneString(glyphs, textX - 1, textY + 2, target);
+
+		}
+
+		font->mapPalette(0, MAX_PALETTE_COLORS, textColour, MAX_PALETTE_COLORS);
+		font->showSceneString(glyphs, textX, textY, target);
+		font->restorePalette();
+
+	}
+
+	textX = windowLeft;
+	textY += font->getHeight() + lineSpacing;
+
+}
+
+
+/**
+ * Darken the window.
+ *
+ * @param brightness Brightness, 256 for no change
+ */
+void JJ1Scene::darken (int brightness) {
+
+	unsigned char map[MAX_PALETTE_COLORS];
+
+	for (int i = 0; i < MAX_PALETTE_COLORS; i++) {
+
+		const int red = ((palette[i].r >> 2) * brightness) >> 8;
+		const int green = ((palette[i].g >> 2) * brightness) >> 8;
+		const int blue = ((palette[i].b >> 2) * brightness) >> 8;
+		int best = 1000;
+
+		for (int j = 0; j < MAX_PALETTE_COLORS; j++) {
+
+			const int difference = abs((palette[j].r >> 2) - red) + abs((palette[j].g >> 2) - green) +
+				abs((palette[j].b >> 2) - blue);
+
+			if (difference < best) {
+
+				best = difference;
+				map[i] = j;
+
+			}
+
+		}
+
+	}
+
+	for (int y = windowTop; y <= std::min(windowBottom, SH - 1); y++) {
+
+		unsigned char* const row = static_cast<unsigned char*>(target->pixels) + (y * target->pitch);
+
+		for (int x = windowLeft; x <= std::min(windowRight, SW - 1); x++) row[x] = map[row[x]];
+
+	}
+
+}
+

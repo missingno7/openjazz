@@ -24,217 +24,89 @@
 #define _SCENE_H
 
 #include "io/file.h"
-#include "types.h"
-#include <list>
+#include "io/gfx/video.h"
+#include "jj1/jj1movie.h"
+
+#include <string>
 #include <vector>
-
-// Enums
-
-#define MAKE_0SC_HEADER(BEG, END) (BEG | END << 8)
-
-/// Cutscene file animation headers
-enum ANIHeaders	{
-	EAniHeader = MAKE_0SC_HEADER('A', 'N'),
-	E11AniHeader = MAKE_0SC_HEADER('1', '1'), ///< Background/start image
-	E1LAniHeader = MAKE_0SC_HEADER('1', 'L'),
-	E00AniHeader = MAKE_0SC_HEADER(0, 0),
-	EPBAniHeader = MAKE_0SC_HEADER('P', 'B'),
-	EFullFrameAniHeader = MAKE_0SC_HEADER('F', 'F'), ///< Floodfill?
-	ERNAniHeader = MAKE_0SC_HEADER('R', 'N'),
-	ERBAniHeader = MAKE_0SC_HEADER('R', 'B'),
-	ERCAniHeader = MAKE_0SC_HEADER('R', 'C'),
-	ERLAniHeader = MAKE_0SC_HEADER('R', 'L'),
-	EReverseAniHeader = MAKE_0SC_HEADER('R', 'R'), ///< Reverse animation when end found
-	EEndAniHeader = MAKE_0SC_HEADER('_', 'E'), ///< End of animation
-	ECompactedAniHeader = MAKE_0SC_HEADER(']', '['), ///< Full screen animation frame, does not clear the screen first
-	EMXAniHeader = MAKE_0SC_HEADER('M', 'X'),
-	ESoundTagAniHeader = MAKE_0SC_HEADER('S', 'T'), ///< Sound tag
-	ESoundListAniHeader = MAKE_0SC_HEADER('S', 'L'), ///< Sound list
-	EPlayListAniHeader = MAKE_0SC_HEADER('P', 'L') ///< Playlist
-};
-
-/// Cutscene script types - these are the known types
-enum {
-	ESceneYesNo = 0x23, // #
-	ESceneMusic = 0x2A, // *
-	ESceneStopMusic = 0x2D, // -
-	ESceneTransitionType = 0x3F, // ?
-	ESceneTextBlock = 0x40, // @
-	ESceneTextColour = 0x41, // A
-	ESceneFontFun = 0x45, // E
-	ESceneFontIndex = 0x46, // F
-	ESceneTextPosition = 0x47, // G
-	ESceneTextAlign = 0x4A, // J
-	ESceneTextAlign2 = 0x4B, // K
-	ESceneBackground = 0x4C, // L
-	ESceneBreaker = 0x50, // P
-	ESceneMusicTransition = 0x51, // Q
-	ESceneTextRect = 0x57, // W
-	ESceneFontDefine = 0x58, // X
-	ESceneTime = 0x5D, // ]
-	ESceneTextLine = 0x5E, // ^
-	ESceneTextVAdjust = 0x5F, // _ = move "line"
-	ESceneAnimation = 0xA6,
-	ESceneAnimationPlayAndContinue = 0xA7,
-	ESceneBackgroundFade = 0xB1,
-	ESceneTextSomething = 0xD9,
-	ESceneTextShadow = 0xDB
-};
 
 
 /// Returned by JJ1Scene::play() if a question has been answered with yes
 constexpr int JJ1_SCENE_YES = 1;
 
 
-// Classes
-
 class Font;
-
-/// Cutscene page text
-class JJ1SceneText {
-
-	public:
-		unsigned char* text;
-		int            alignment;
-		int            fontId;
-		int            x;
-		int            y;
-		SDL_Rect       textRect;
-		int            extraLineHeight;
-		int            textColour;
-		int            shadowColour;
-
-		JJ1SceneText ();
-		~JJ1SceneText ();
-};
-
-/// Cutscene page
-class JJ1ScenePage {
-
-	public:
-		int                backgrounds;
-		int                bgIndex[30];
-		unsigned short int bgX[30];
-		unsigned short int bgY[30];
-
-		int animLoops;
-		int animSpeed;
-		int animIndex;
-		int nextPageAfterAnim;
-
-		/// Length of the scene in seconds, or if zero = anim complete, or 256 = user interaction
-		int                     pageTime;
-		std::list<JJ1SceneText> texts;
-		char*                   musicFile;
-		int                     paletteIndex;
-		bool                    askForYesNo;
-		bool                    stopMusic;
-		int                     backgroundFade;
-		int                     transitionType;
-
-		JJ1ScenePage ();
-		~JJ1ScenePage ();
-};
-
-/// Cutscene background image
-class JJ1SceneImage {
-
-	public:
-		SDL_Surface* image;
-		int id;
-
-		explicit JJ1SceneImage (int id);
-		~JJ1SceneImage ();
-		JJ1SceneImage (const JJ1SceneImage&) = delete; // non construction-copyable
-		JJ1SceneImage& operator=(const JJ1SceneImage&) = delete; // non copyable
-};
-
-/// Cutscene palette
-class JJ1ScenePalette {
-
-	public:
-		SDL_Color palette[MAX_PALETTE_COLORS];
-		int id;
-
-		explicit JJ1ScenePalette (int id);
-		JJ1ScenePalette (const JJ1ScenePalette&) = delete; // non construction-copyable
-		JJ1ScenePalette& operator=(const JJ1ScenePalette&) = delete; // non copyable
-};
-
-/// Cutscene font
-class JJ1SceneFont {
-
-	public:
-		Font *font;
-		int   id;
-
-		explicit JJ1SceneFont (int id);
-		JJ1SceneFont (const JJ1SceneFont&) = delete; // non construction-copyable
-		JJ1SceneFont& operator=(const JJ1SceneFont&) = delete; // non copyable
-};
-
-/// Cutscene animation frame
-class JJ1SceneFrame {
-
-	public:
-		JJ1SceneFrame* next;
-		JJ1SceneFrame* prev;
-		unsigned char* frameData;
-		int            frameSize;
-		unsigned int   frameType;
-		SE::Type       soundId;
-
-		JJ1SceneFrame (int frameType, unsigned char* frameData, int frameSize);
-		~JJ1SceneFrame ();
-		JJ1SceneFrame (const JJ1SceneFrame&) = delete; // non construction-copyable
-		JJ1SceneFrame& operator=(const JJ1SceneFrame&) = delete; // non copyable
-};
-
-/// Cutscene animation
-class JJ1SceneAnimation {
-
-	public:
-		JJ1SceneFrame*      sceneFrames;
-		JJ1SceneFrame*      lastFrame;
-
-		SDL_Surface*        background;
-		SDL_Surface*        scratch;
-		int id;
-		int frames;
-		int reverseAnimation;
-
-		explicit JJ1SceneAnimation (int id);
-		~JJ1SceneAnimation ();
-		JJ1SceneAnimation (const JJ1SceneAnimation&) = delete; // non construction-copyable
-		JJ1SceneAnimation& operator=(const JJ1SceneAnimation&) = delete; // non copyable
-
-		void addFrame (int frameType, unsigned char* frameData, int frameSize);
-};
 
 /// Cutscene
 class JJ1Scene {
 
 	private:
-		std::list<JJ1SceneAnimation> animations;
-		std::list<JJ1SceneImage>     images;
-		std::list<JJ1ScenePalette>   palettes;
-		std::list<JJ1SceneFont>      fonts;
+		/// Animation, the frames of which are read from the file while it is shown
+		struct Animation {
+			int      image;    ///< File position of the first image
+			int      frames;   ///< File position after the first image
+			int      next;     ///< File position of the next frame
+			int      offset;   ///< Position of the frames in the picture
+			unsigned interval; ///< Time between frames
+			unsigned shown;    ///< Time of the last frame
+			bool     active;
+		};
 
-		/// Scripts all information needed to render script pages, text etc
-		std::vector<JJ1ScenePage>      pages;
+		static constexpr int ANIMATIONS = 8;
+		static constexpr int FONTS = 3;
 
-		unsigned short int scriptItems, dataItems;
-		std::vector<signed long int> scriptStarts, dataOffsets;
+		FilePtr          file;
+		JJ1Movie         movie;
+		SDL_Surface*     page;    ///< Picture of a page that is not visible yet
+		SDL_Surface*     target;  ///< Where to draw, the page or the screen
 
-		void               loadScripts      (File* f);
-		void               loadData         (File* f);
-		void               loadAni          (JJ1SceneAnimation &animation, File* f, int dataIndex);
-		void               loadCompactedMem (int size, unsigned char* frameData, unsigned char* pixdata);
-		void               loadFullFrameMem (int size, unsigned char* frameData, unsigned char* pixdata);
-		unsigned short int loadShortMem     (unsigned char **data);
+		int              pages;       ///< Number of pages
+		int              dataOffset;  ///< File position of the list of images, animations and palettes
+		int              currentPage; ///< Number of the current page, starting at 1
+
+		// What scripts set for more than one page
+		SDL_Color        palette[MAX_PALETTE_COLORS];
+		Font*            fonts[FONTS];
+		Font*            font;
+		int              textColour;   ///< Added to the font's colours
+		int              shadowColour; ///< -1 for no shadow
+		int              textAlign;
+		int              lineSpacing;
+		int              transition;
+
+		// What scripts set for one page
+		Animation        animations[ANIMATIONS];
+		int              windowLeft, windowTop, windowRight, windowBottom;
+		int              textX, textY;
+		bool             question;      ///< Wait for a yes or no
+		bool             musicStops;    ///< Stop the music at the end of the page
+		bool             keysTurnPages;
+		unsigned         timeout;       ///< How long the page is visible, in seconds
+		unsigned         timeoutStart;
+
+		bool             lastPage;
+		bool             answeredYes;
+		std::vector<std::string> soundNames;
+
+		int  playPage       ();
+		int  runScript      (int position);
+		int  reveal         ();
+		int  wipe           ();
+		int  waitForEnd     ();
+
+		int  seekData       ();
+		std::vector<unsigned char> loadImage ();
+		void drawImage      (const std::vector<unsigned char>& image, int x, int y);
+		void drawText       (bool numbers);
+		void darken         (int brightness);
+		void loadAnimation  (Animation& animation);
+		void playAnimation  (Animation& animation);
+		bool playAnimations ();
+		void playTaggedSound ();
 
 	public:
 		explicit JJ1Scene (const char* fileName);
+		~JJ1Scene ();
 		JJ1Scene (const JJ1Scene&) = delete; // non construction-copyable
 		JJ1Scene& operator=(const JJ1Scene&) = delete; // non copyable
 
@@ -242,3 +114,4 @@ class JJ1Scene {
 };
 
 #endif
+

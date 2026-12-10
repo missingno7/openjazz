@@ -44,6 +44,12 @@ original draws at its own pace, so a picture it displays may be incomplete. Here
 
 An episode has got three stages. The next one is remembered by the simulation of the levels, as `bonusMap`.
 
+## Scenes
+
+`JJ1Scene` plays a script as the original does: it reads the file while it is shown, so commands take effect in their
+order, and animations are read frame by frame. Commands which no scene of any version contains are left out. `JJ1Planet` is
+the approach to a planet. Both draw to a `JJ1Movie`, a picture of the original's size that is shown 70 times per second.
+
 ## Views
 
 `JJ1LevelView` and `JJ1BonusView` draw what a simulation describes, once per pass, using the original's palette effects and

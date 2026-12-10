@@ -92,6 +92,7 @@ void setMusicTempo(MusicTempo tempo);
 bool loadSounds(const char *fileName);
 void resampleSound(int index, const char* name, int rate);
 void resampleSounds();
+int setSoundRate(SE::Type se, int rate);
 void freeSounds();
 void playSound(SE::Type se, int pan = 7);
 void stopSounds();

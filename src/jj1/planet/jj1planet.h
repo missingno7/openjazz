@@ -22,8 +22,10 @@
 #define _PLANET_H
 
 
-#include "SDL_wrapper.h"
-#include "io/gfx/sprite.h"
+#include "io/gfx/video.h"
+
+#include <string>
+#include <vector>
 
 
 // Class
@@ -32,17 +34,14 @@
 class JJ1Planet {
 
 	private:
-		SDL_Color palette[MAX_PALETTE_COLORS]; /// Palette
-		Sprite    sprite; /// Planet image
-		char*     name; /// Planet name
-		int       id; /// World number
+		SDL_Color                  palette[MAX_PALETTE_COLORS];
+		std::vector<unsigned char> image;
+		std::string                name;
 
 	public:
-		JJ1Planet  (char * fileName, int previous);
-		~JJ1Planet ();
+		explicit JJ1Planet (const char* fileName);
 
-		int getId ();
-		int play  ();
+		int play ();
 
 };
 

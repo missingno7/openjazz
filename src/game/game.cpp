@@ -337,7 +337,7 @@ int Game::playLevel (char* fileName, bool intro, bool checkpoint) {
 
 			try {
 
-				planet = new JJ1Planet(planetFileName, -1);
+				planet = new JJ1Planet(planetFileName);
 
 			} catch (int e) {
 

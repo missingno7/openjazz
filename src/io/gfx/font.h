@@ -49,7 +49,7 @@ class Font {
 
 		Point showString          (const char *s, int x, int y, alignX xAlign = alignX::Left, alignY yAlign = alignY::Top);
 		Point showStringCentered  (const char *s);
-		int   showSceneString     (const unsigned char *s, int x, int y);
+		int   showSceneString     (const unsigned char *s, int x, int y, SDL_Surface* surface);
 		void  showNumber          (int n, int x, int y);
 		void  mapPalette          (int start, int length, int newStart, int newLength);
 		void  restorePalette      ();
