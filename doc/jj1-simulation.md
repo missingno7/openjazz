@@ -24,6 +24,7 @@ not change the simulation, and nothing may change the simulation but `pass()` an
 - One *pass* is one frame of the original's display, 25175000 / (800 * 527) = 59.7 per second. All times and speeds are in
   passes, except for the remaining time, which is measured by a 70 Hz clock and 69 ticks of it per "second". That clock
   is derived from the passes.
+- At turbo difficulty there are 70.09 passes per second, because the original's display then has fewer lines.
 - Positions of sprites are in *columns* (4 pixels) horizontally and in pixels vertically. The player and the camera are
   positioned in pixels.
 - Variables have the original's width and signedness where values can wrap or be truncated. Sines are rounded down.
@@ -47,8 +48,9 @@ An episode has got three stages. The next one is remembered by the simulation of
 ## Scenes
 
 `JJ1Scene` plays a script as the original does: it reads the file while it is shown, so commands take effect in their
-order, and animations are read frame by frame. Commands which no scene of any version contains are left out. `JJ1Planet` is
-the approach to a planet. Both draw to a `JJ1Movie`, a picture of the original's size that is shown 70 times per second.
+order, and animations are read frame by frame. Commands which no scene of any version contains, and the transitions that
+go with them, are left out. `JJ1Planet` is the approach to a planet. Both draw to a `JJ1Movie`, a picture of the original's
+size that is shown 70 times per second.
 
 ## Views
 
@@ -80,6 +82,8 @@ Different on purpose:
 - The original's detail setting is replaced by OpenJazz's setup options.
 - Keys which the player uses to control the game don't save, load, or change the volume at the same time.
 - Bonus stages that are missing are skipped.
+- Turbo difficulty is faster in every level. In the original, the first level of a world has got the normal speed after the
+  approach to its planet, and a loaded game keeps the speed of the game before it.
 
 Saved games and `HISCORES` have the original's format. As in the original, a loaded level starts from its beginning, with
 three lives and no score, and leaving a bonus stage does not end the game.
