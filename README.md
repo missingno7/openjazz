@@ -53,13 +53,11 @@ that hurt what you touch. **Crashes and memory corruption are not.**
 The original game and this fork are given the same key presses. After every frame, their internal state is compared.
 
 ```mermaid
-flowchart LR
-    K["Recorded<br>key presses"] --> O["Original game<br>in DOSBox-X"]
+flowchart TB
+    K["Recorded key presses"] --> O["Original game in DOSBox-X"]
     K --> F["This fork"]
-    O --> C{"Same values,<br>every frame?"}
+    O --> C["Compare every frame"]
     F --> C
-    C -->|yes| P["Match"]
-    C -->|no| X["Bug to fix"]
 ```
 
 In levels that is **38 values per frame**: position, speed, camera, energy, score, the random seed, and every enemy and shot
