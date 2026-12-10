@@ -535,7 +535,7 @@ void Sim::handleWeapons () {
 
 	if (fired > WEAPON_SPECIAL) {
 
-		if (fired != WEAPON_UNUSED) detonate();
+		if (fired == WEAPON_TNT) detonate();
 		chooseAvailableWeapon();
 
 	} else {
@@ -974,37 +974,6 @@ void Sim::updateHero () {
 		queueAnim(dieAnim, playerCol, drawY, dieFrames - 1, playerX & 3, 0);
 
 		return;
-
-	}
-
-	if ((level.world == 0x21) && underWater() && ((tick & 0x3F) == 0)) {
-
-		const int number = std::find(actorUsed, actorUsed + ACTORS, false) - actorUsed;
-
-		if (number < ACTORS) {
-
-			const int col = playerCol - (sinMul(8, (tick << 4) + (number << 7) + playerY - 30) / 4);
-
-			if (idleTimer > level.idleLimit) {
-
-				idleTimer = 0;
-
-				if (random(10) == 0) {
-
-					for (int i = 0; i < 16; i++) {
-
-						const int x = col + 2 + random(2);
-						const int y = playerY - 20 + random(10);
-
-						spawnActor(0x12, x, y, speedX);
-
-					}
-
-				}
-
-			} else spawnActor(0x12, col + (facingRight? 8: 0), playerY - 30, speedX);
-
-		}
 
 	}
 
