@@ -408,6 +408,9 @@ endif()
 if(WIN32)
 	# put everything in a folder
 	install(TARGETS OpenJazz RUNTIME DESTINATION dist)
+	if(TARGET SDL${SDL_VERSION}::SDL${SDL_VERSION})
+		install(CODE "set(_sdl_dir \"$<TARGET_FILE_DIR:SDL${SDL_VERSION}::SDL${SDL_VERSION}>\")")
+	endif()
 	install(CODE [[
 		file(GET_RUNTIME_DEPENDENCIES
 			EXECUTABLES
@@ -415,7 +418,7 @@ if(WIN32)
 			RESOLVED_DEPENDENCIES_VAR _r_deps
 			UNRESOLVED_DEPENDENCIES_VAR _u_deps
 			DIRECTORIES
-				$<TARGET_FILE_DIR:SDL2::SDL2>
+				${_sdl_dir}
 		)
 		foreach(_file ${_r_deps})
 			string(TOLOWER ${_file} _file_lower)
