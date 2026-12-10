@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [master, dev, development, feature/**, bugfix/**, pr/**]
+    branches: [master, fidelity, dev, development, feature/**, bugfix/**, pr/**]
     tags:
       - 20[0-9][0-9][0-1][0-9][0-3][0-9]
   pull_request:
@@ -24,7 +24,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
       - name: Retrieve tags
-        run: git fetch --depth=1 origin +refs/tags/*:refs/tags/*
+        run: git fetch --depth=1 origin +refs/tags/*:refs/tags/* || echo "No tags"
       - name: Get version, tag and pull request info
         id: vars
         run: |
