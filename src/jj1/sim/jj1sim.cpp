@@ -107,6 +107,8 @@ int Sim::random (int range) {
  */
 void Sim::newGame () {
 
+	worldCount = 0;
+	lastWorld = -1;
 	cheated = false;
 	memset(ammo, 0, sizeof(ammo));
 	fastFire = false;
@@ -152,6 +154,9 @@ int Sim::startLevel (const char* fileName, int pathType) {
 	memset(effects, 0, sizeof(effects));
 	memset(savedBlockUsed, 0, sizeof(savedBlockUsed));
 	drawQueue.clear();
+
+	if (level.world != lastWorld) worldCount++;
+	lastWorld = level.world;
 
 	nextLevel = level.nextLevel;
 	nextWorld = level.nextWorld;

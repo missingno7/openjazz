@@ -686,6 +686,9 @@ int JJ1Level::play () {
 
 	while (!sim.isOver()) {
 
+		// Menus return to this palette
+		memcpy(palette, view->getPalette(), sizeof(palette));
+
 		int ret = loop(pmenu, option, pmessage);
 
 		if (ret == E_QUIT) return E_QUIT;

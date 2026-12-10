@@ -294,6 +294,7 @@ class Sim {
 		int32_t  score = 0; ///< In tens of points
 		int16_t  lives = 3; ///< -1 = game over
 		int      worldCount = 0; ///< Worlds visited
+		int      lastWorld = -1;
 		bool     cheated = false;
 		uint16_t ammo[WEAPONS] = {};
 		uint8_t  weapon = WEAPON_BLASTER;
