@@ -527,7 +527,7 @@ void Sim::moveLauncher (Actor& actor, int spriteNo) {
 			jumpActive = false;
 			knockedBack = false;
 			idleTimer = 0;
-			output.playSound(actor.sample);
+			output->playSound(actor.sample);
 
 		}
 

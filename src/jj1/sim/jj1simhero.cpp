@@ -238,7 +238,7 @@ void Sim::sampleMacro () {
 	if (code & MACRO_END) {
 
 		endLevel(RESULT_NONE, 0x32);
-		output.fadeTo(0xF, 0, 0, 0);
+		output->fadeTo(0xF, 0, 0, 0);
 		lives = 0;
 		macro = nullptr;
 
@@ -425,7 +425,7 @@ void Sim::handleJump () {
 		else if (abs(speedX) < 4) jumpAnimPhase = 8;
 		else jumpAnimPhase = random(10);
 
-		if (ticksBetween(tick, lastJumpTick) > 7) output.playSound(level.soundJump);
+		if (ticksBetween(tick, lastJumpTick) > 7) output->playSound(level.soundJump);
 		lastJumpTick = tick;
 
 	} else if ((keys.jump || padJump) && underWater() && ((playerY - 10 > waterLevel) || headFree)) {
@@ -563,7 +563,7 @@ void Sim::handleIdling () {
 
 			idleTimer = BORED;
 			playerFrame = 0;
-			output.playSound(level.soundBored);
+			output->playSound(level.soundBored);
 
 		} else {
 
@@ -937,7 +937,7 @@ void Sim::ridePlatform () {
 			jumpSpeed = -1;
 			jumpActive = false;
 			playerY += 13;
-			output.playSound(level.soundHurt);
+			output->playSound(level.soundHurt);
 
 		}
 
@@ -1032,7 +1032,7 @@ void Sim::updateHero () {
 	if ((speedBoost > 0) && (speedBoost < SPEED_FOREVER)) {
 
 		speedBoost--;
-		if (speedBoost == 0) output.setFastMusic(false);
+		if (speedBoost == 0) output->setFastMusic(false);
 
 	}
 
@@ -1092,13 +1092,13 @@ void Sim::loseLife () {
 
 		endLevel(RESULT_NONE, 0x2D);
 		flyMode = FLY_NONE;
-		output.fadeTo(0x1F, 0, 0, 0);
+		output->fadeTo(0x1F, 0, 0, 0);
 
 		return;
 
 	}
 
-	if (speedBoost > 0) output.setFastMusic(false);
+	if (speedBoost > 0) output->setFastMusic(false);
 
 	clearActors();
 	std::copy(level.map.begin(), level.map.end(), map);
@@ -1129,7 +1129,7 @@ void Sim::loseLife () {
 	respawnTimer = RESPAWN_TIME;
 	timeLeft = timeLimit;
 
-	output.fadeTo(0x1F, (level.deathFade == 1)? 0x3F: 0, 0, 0);
+	output->fadeTo(0x1F, (level.deathFade == 1)? 0x3F: 0, 0, 0);
 
 }
 
@@ -1327,7 +1327,7 @@ void Sim::touch (int number) {
 
 			score += actor.score;
 			flashTimer = 0xF;
-			output.fadeTo(0xF, 0, 0x3F, 0x3F);
+			output->fadeTo(0xF, 0, 0x3F, 0x3F);
 			warping = true;
 			warpX = actor.par[0] << 5;
 			warpY = actor.par[1] << 5;
@@ -1344,7 +1344,7 @@ void Sim::touch (int number) {
 			jumpActive = false;
 			knockedBack = false;
 			idleTimer = 0;
-			output.playSound(actor.sample);
+			output->playSound(actor.sample);
 
 			if (actor.modifier == MOD_SPRING) {
 
@@ -1493,8 +1493,8 @@ void Sim::collect (const Actor& actor) {
 
 			if (speedBoost == 0) {
 
-				output.setFastMusic(true);
-				output.fadeTo(0xF, 0, 0x3F, 0x3F);
+				output->setFastMusic(true);
+				output->fadeTo(0xF, 0, 0x3F, 0x3F);
 				flashTimer = 10;
 
 			}
@@ -1543,9 +1543,9 @@ void Sim::collect (const Actor& actor) {
 
 		case MOD_BONUS_WARP:
 
-			output.playSound(level.soundBonusWarp);
+			output->playSound(level.soundBonusWarp);
 			bonusWarp = true;
-			output.fadeTo(0xF, 0x3F, 0x3F, 0);
+			output->fadeTo(0xF, 0x3F, 0x3F, 0);
 			flashTimer = 10;
 
 			break;
@@ -1555,7 +1555,7 @@ void Sim::collect (const Actor& actor) {
 			nextLevel = actor.par[0];
 			nextWorld = actor.par[1];
 			endLevel(RESULT_SECRET, 0x3C);
-			output.fadeTo(7, 0, 0, 0);
+			output->fadeTo(7, 0, 0, 0);
 			flashTimer = 6;
 
 			break;
@@ -1616,7 +1616,7 @@ void Sim::detonate () {
 
 	}
 
-	output.fadeBright(0xF);
+	output->fadeBright(0xF);
 	flashTimer = 0xE;
 
 }
@@ -1634,7 +1634,7 @@ void Sim::updateSparkles () {
 
 		if (hurtTimer == 0) {
 
-			if ((invincibleTime == 120) || (invincibleTime == 60)) output.playSound(invincibleSound);
+			if ((invincibleTime == 120) || (invincibleTime == 60)) output->playSound(invincibleSound);
 
 			sparkles[sparkleHead] = {static_cast<uint8_t>(sparkleHead * 0x43), 15, static_cast<uint16_t>(playerCol),
 				static_cast<uint16_t>(playerY)};

@@ -291,22 +291,17 @@ void LevelData::prepareEvents (int difficulty) {
 /**
  * Load a level and its sprites.
  *
- * @param newWorld World number
- * @param newLevel Level number
+ * @param fileName Name of the level file
+ * @param pathType Where to look for it
  * @param difficulty Difficulty (0 - 3)
  *
  * @return Error code
  */
-int LevelData::load (int newWorld, int newLevel, int difficulty) {
-
-	std::unique_ptr<char[]> fileName(createFileName("LEVEL", newLevel, newWorld));
+int LevelData::load (const char* fileName, int pathType, int difficulty) {
 
 	try {
 
-		File file(fileName.get(), PATH_TYPE_GAME);
-
-		world = newWorld;
-		number = newLevel;
+		File file(fileName, pathType);
 
 		file.seek(HEADER_SIZE, true);
 
@@ -388,7 +383,10 @@ int LevelData::load (int newWorld, int newLevel, int difficulty) {
 
 		file.skipRLE(); // Editor data
 
-		file.seek(5, false); // Unused, and a checksum
+		file.seek(3, false); // Unused
+
+		number = file.loadChar() ^ 0xD2;
+		world = file.loadChar() ^ 4;
 
 		for (int& total: enemies) {
 

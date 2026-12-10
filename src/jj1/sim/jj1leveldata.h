@@ -407,7 +407,7 @@ struct LevelData {
 
 	}
 
-	int load (int world, int level, int difficulty);
+	int load (const char* fileName, int pathType, int difficulty);
 
 	private:
 

@@ -64,7 +64,7 @@ int limit (int value, int max) {
 } // namespace
 
 
-Sim::Sim (SimOutput& newOutput): output(newOutput) {
+Sim::Sim () {
 
 	memset(map, 0, sizeof(map));
 	memset(blockMask, 0, sizeof(blockMask));
@@ -127,14 +127,14 @@ void Sim::newGame () {
 /**
  * Load and start a level.
  *
- * @param world World number
- * @param number Level number
+ * @param fileName Name of the level file
+ * @param pathType Where to look for it
  *
  * @return Error code
  */
-int Sim::startLevel (int world, int number) {
+int Sim::startLevel (const char* fileName, int pathType) {
 
-	int error = level.load(world, number, difficulty);
+	int error = level.load(fileName, pathType, difficulty);
 
 	if (error < 0) return error;
 
@@ -390,7 +390,7 @@ void Sim::updateTimers () {
 			scrollY = checkpointCamY;
 			shakeX = shakeY = 0;
 			initTileWindow();
-			output.fadeIn(0x1F);
+			output->fadeIn(0x1F);
 			timeLeft = timeLimit;
 			invincibleTime = 0x78;
 			hurtTimer = 0x79;
@@ -418,7 +418,7 @@ void Sim::updateTimers () {
 
 			}
 
-			output.fadeIn(0x1F);
+			output->fadeIn(0x1F);
 
 		}
 
@@ -864,14 +864,14 @@ void Sim::updateTally () {
 
 	if (changed) {
 
-		output.playSound(level.soundTally);
+		output->playSound(level.soundTally);
 
 	} else if (tallyTicks > 0xB4) {
 
-		output.playSound(bonusWarp? level.soundBonusWarp: level.soundLevelDone);
+		output->playSound(bonusWarp? level.soundBonusWarp: level.soundLevelDone);
 		cameraMode = CAMERA_DONE;
 		endLevel(bonusWarp? RESULT_BONUS: RESULT_DONE, 0x28);
-		output.fadeTo(0x1F, 0, 0, 0);
+		output->fadeTo(0x1F, 0, 0, 0);
 
 	}
 
@@ -891,9 +891,9 @@ void Sim::finishTally () {
 
 	cameraMode = CAMERA_DONE;
 	endLevel(bonusWarp? RESULT_BONUS: RESULT_DONE, 0x28);
-	if (bonusWarp) output.playSound(level.soundBonusWarp);
-	output.fadeTo(0x1F, 0, 0, 0);
-	output.playSound(level.soundLevelDone);
+	if (bonusWarp) output->playSound(level.soundBonusWarp);
+	output->fadeTo(0x1F, 0, 0, 0);
+	output->playSound(level.soundLevelDone);
 
 }
 
@@ -1050,7 +1050,7 @@ void Sim::cheat (Cheat number) {
 			ammo[WEAPON_TNT] = 5;
 			weapon = WEAPON_TOASTER;
 			showMessage("BIG GUN");
-			output.fadeTo(0xF, 0, 0x3F, 0);
+			output->fadeTo(0xF, 0, 0x3F, 0);
 			flashTimer = 0xF;
 
 			break;
@@ -1063,7 +1063,7 @@ void Sim::cheat (Cheat number) {
 			if (invincibleTime == 0) {
 
 				invincibleTime = 0x1770;
-				output.fadeTo(0xF, 0, 0x3F, 0);
+				output->fadeTo(0xF, 0, 0x3F, 0);
 				flashTimer = 0xF;
 
 			} else invincibleTime = 0;
@@ -1074,13 +1074,13 @@ void Sim::cheat (Cheat number) {
 
 			if (speedBoost == 0) {
 
-				output.fadeTo(0xF, 0, 0x3F, 0x3F);
+				output->fadeTo(0xF, 0, 0x3F, 0x3F);
 				flashTimer = 0xF;
 				speedBoost = SPEED_FOREVER;
 
 			} else speedBoost = 0;
 
-			output.setFastMusic(speedBoost != 0);
+			output->setFastMusic(speedBoost != 0);
 
 			break;
 
@@ -1092,7 +1092,7 @@ void Sim::cheat (Cheat number) {
 
 			} else {
 
-				output.fadeTo(0xF, 0, 0x3F, 0);
+				output->fadeTo(0xF, 0, 0x3F, 0);
 				flashTimer = 0xF;
 				if (flyMode == FLY_NONE) flyMode = FLY_BOARD;
 
@@ -1114,7 +1114,7 @@ void Sim::cheat (Cheat number) {
 
 		case CHEAT_HARD_ENEMIES:
 
-			output.fadeTo(0x1F, 0x3F, 0, 0);
+			output->fadeTo(0x1F, 0x3F, 0, 0);
 			flashTimer = 0x1F;
 
 			for (int i = 1; i < EVENTS - 1; i++) {
@@ -1128,9 +1128,9 @@ void Sim::cheat (Cheat number) {
 
 		case CHEAT_BONUS:
 
-			output.playSound(level.soundBonusWarp);
+			output->playSound(level.soundBonusWarp);
 			bonusWarp = true;
-			output.fadeTo(0xF, 0x3F, 0x3F, 0);
+			output->fadeTo(0xF, 0x3F, 0x3F, 0);
 			flashTimer = 0xA;
 
 			break;
@@ -1161,7 +1161,7 @@ void Sim::cheat (Cheat number) {
 			if (levelEndTimer == 0) {
 
 				endLevel(RESULT_SKIPPED, 0x32);
-				output.fadeTo(0xF, 0, 0, 0);
+				output->fadeTo(0xF, 0, 0, 0);
 
 			}
 
@@ -1181,7 +1181,7 @@ void Sim::cheat (Cheat number) {
 					warping = true;
 					showMessage("ABRACADABRA");
 					flashTimer = 0xF;
-					output.fadeTo(0xF, 0, 0x3F, 0x3F);
+					output->fadeTo(0xF, 0, 0x3F, 0x3F);
 
 					break;
 
@@ -1207,6 +1207,93 @@ void Sim::cheat (Cheat number) {
 			break;
 
 	}
+
+}
+
+/**
+ * Another player has completed the level.
+ */
+void Sim::finishLevel () {
+
+	if ((cameraMode == CAMERA_FOLLOW) && (levelEndTimer == 0)) startLevelEnd(scrollX, scrollY);
+
+}
+
+
+/**
+ * Return to the start of the level.
+ */
+void Sim::restartLevel () {
+
+	cameraMode = CAMERA_FOLLOW;
+	checkpointX = level.startX * 4;
+	checkpointY = level.startY;
+	checkpointCamX = checkpointX;
+	checkpointCamY = std::max(level.startY - PLAYER_VIEW_Y, 0);
+	respawnTimer = 1;
+
+}
+
+
+/**
+ * Hurt the player if hit by another player's shot.
+ *
+ * @param spriteNo The shot's sprite
+ * @param x X-coordinate, in columns
+ * @param y Y-coordinate
+ */
+void Sim::hitByShot (int spriteNo, int x, int y) {
+
+	if ((spriteNo >= 0) && (spriteNo < SPRITES) && spriteHitsHero(spriteNo, x, y)) hurtHero();
+
+}
+
+
+/**
+ * Change the map, as another player has done in their level.
+ *
+ * @param index Place in the map
+ * @param tile New tile
+ */
+void Sim::setTile (int index, uint16_t tile) {
+
+	map[index] = tile;
+
+	// The event's actor is gone, too
+
+	if (tile & 0x7F00) return;
+
+	for (Actor& actor: actors)
+		if (cell(actor.startX, actor.startY) == index) actorUsed[slot(actor)] = false;
+
+}
+
+
+/**
+ * Draw another player.
+ *
+ * @param x X-coordinate, in pixels
+ * @param y Y-coordinate
+ * @param anim Animation
+ * @param frame Frame
+ */
+void Sim::drawPlayer (int x, int y, int anim, int frame) {
+
+	queueAnim(anim % ANIMS, x >> 2, y, frame, x & 3, 0);
+
+}
+
+
+/**
+ * Draw another player's shot.
+ *
+ * @param spriteNo Sprite
+ * @param x X-coordinate, in columns
+ * @param y Y-coordinate
+ */
+void Sim::drawShot (int spriteNo, int x, int y) {
+
+	queueSprite(spriteNo % SPRITES, x, y, 0, 0);
 
 }
 

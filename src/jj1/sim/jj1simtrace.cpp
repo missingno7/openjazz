@@ -19,10 +19,12 @@
 
 #include "jj1sim.h"
 
-#include "io/log.h"
+#include "io/file.h"
 #include "types.h"
+#include "util.h"
 
 #include <cstdio>
+#include <memory>
 
 
 namespace jj1 {
@@ -51,14 +53,15 @@ int Sim::traceMacro (const char* macroFileName, const char* traceFileName) {
 
 	if (length < 0) return E_FILE;
 
-	SimOutput silence;
-	Sim sim(silence);
+	Sim sim;
 
 	sim.newGame();
 	sim.difficulty = NORMAL; // The original's demos ignore what the file says
 	sim.randomSeed = 0xF2DB0F9D; // As left behind by the snow in the original's menu
 
-	const int error = sim.startLevel(data[4] | (data[5] << 8), data[2] | (data[3] << 8));
+	std::unique_ptr<char[]> levelFile(createFileName("LEVEL", data[2], data[4] | (data[5] << 8)));
+
+	const int error = sim.startLevel(levelFile.get(), PATH_TYPE_GAME);
 
 	if (error < 0) return error;
 

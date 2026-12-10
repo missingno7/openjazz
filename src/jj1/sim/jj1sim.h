@@ -402,12 +402,15 @@ class Sim {
 		std::vector<DrawItem> drawQueue; ///< What to draw after this pass
 
 
-		explicit Sim (SimOutput& output);
+		Sim ();
+
+		/// Who to tell about sounds and fades
+		void setOutput (SimOutput* newOutput) { output = newOutput? newOutput: &silence; }
 
 		// Game
 
 		void newGame ();
-		int  startLevel (int world, int number);
+		int  startLevel (const char* fileName, int pathType);
 		void startMacro (const uint8_t* data, int length, int initialX);
 		bool isMacroPlaying () const { return macro; }
 		void pass (const Controls& controls);
@@ -416,6 +419,15 @@ class Sim {
 		void endLevel (LevelResult newResult, int timer);
 		int  random (int range);
 
+		// Multiplayer games
+
+		void finishLevel ();
+		void restartLevel ();
+		void hitByShot (int spriteNo, int x, int y);
+		void setTile (int index, uint16_t tile);
+		void drawPlayer (int x, int y, int anim, int frame);
+		void drawShot (int spriteNo, int x, int y);
+
 		static int traceMacro (const char* macroFileName, const char* traceFileName);
 
 	private:
@@ -423,7 +435,8 @@ class Sim {
 		/// Place in the level, in the map arrays
 		static int cell (int col, int row) { return ((col * MAP_ROWS) + row) & ((MAP_COLS * MAP_ROWS) - 1); }
 
-		SimOutput& output;
+		SimOutput  silence;
+		SimOutput* output = &silence;
 
 		struct Position { int16_t x, y; }; ///< In pixels
 
@@ -558,8 +571,8 @@ class Sim {
 		bool     pressingUp () const { return keys.up || (padY == -1); }
 		bool     pressingDown () const { return keys.down || (padY == 1); }
 		bool     underWater () const { return playerY > waterLevel; }
-		void     playHeroSound (int sound) { output.playSound(sound, facingRight? 0x14: 0x3C); }
-		void     playSoundAt (int sound, int x) { output.playSound(sound, x - scrollCol); }
+		void     playHeroSound (int sound) { output->playSound(sound, facingRight? 0x14: 0x3C); }
+		void     playSoundAt (int sound, int x) { output->playSound(sound, x - scrollCol); }
 
 		// jj1simshots.cpp: shots, effects, animations
 

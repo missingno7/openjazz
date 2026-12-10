@@ -559,7 +559,7 @@ void Sim::fireShot (int x, int y, int direction, int type, bool player) {
 
 	}
 
-	output.playSound(shotType.fireSound, SHOT_SOUND_COL);
+	output->playSound(shotType.fireSound, SHOT_SOUND_COL);
 
 }
 
@@ -725,7 +725,7 @@ void Sim::updateEnemyShot (Shot& shot) {
 
 			hurtHero();
 			spawnSpark(shot.x + (sprite.cols >> 1), shot.y + (sprite.rows >> 1), type.hitAnim, 0);
-			output.playSound(type.hitSound);
+			output->playSound(type.hitSound);
 			shot.sprite = 0;
 
 		} else {
