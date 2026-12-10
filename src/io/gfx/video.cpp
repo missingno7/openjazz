@@ -25,7 +25,6 @@
  */
 
 
-#include "paletteeffects.h"
 #include "video.h"
 
 #ifdef SCALE
@@ -541,7 +540,7 @@ void Video::setPalette (SDL_Color *palette) {
 #else
 	clearScreen(SDL_MapRGB(screen->format, 0, 0, 0));
 #endif
-	flip(0);
+	flip();
 
 	changePalette(palette, 0, MAX_PALETTE_COLORS);
 	currentPalette = palette;
@@ -716,14 +715,8 @@ void Video::update (SDL_Event *event) {
 
 /**
  * Draw graphics to screen.
- *
- * @param mspf Ticks per frame
- * @param paletteEffects Palette effects to use
- * @param effectsStopped Whether the effects should be applied without advancing
  */
-void Video::flip (int mspf, PaletteEffect* paletteEffects, bool effectsStopped) {
-
-	SDL_Color shownPalette[MAX_PALETTE_COLORS];
+void Video::flip () {
 
 #if defined(SCALE) && !OJ_SDL2 && !OJ_SDL3
 	// for SDL1.2 scale 8 bit canvas surface
@@ -740,14 +733,6 @@ void Video::flip (int mspf, PaletteEffect* paletteEffects, bool effectsStopped) 
 
 	}
 #endif
-
-	// Apply palette effects
-	if (paletteEffects) {
-		// The palette is emulated, compile all palette changes and apply at once.
-		memcpy(shownPalette, currentPalette, sizeof(SDL_Color) * MAX_PALETTE_COLORS);
-		paletteEffects->apply(shownPalette, false, mspf, effectsStopped);
-		changePalette(shownPalette, 0, MAX_PALETTE_COLORS);
-	}
 
 #if OJ_SDL3
 	// Show what has been drawn

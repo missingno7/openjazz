@@ -36,8 +36,6 @@ set(OJ_SOURCES
 	src/io/gfx/anim.h
 	src/io/gfx/font.cpp
 	src/io/gfx/font.h
-	src/io/gfx/paletteeffects.cpp
-	src/io/gfx/paletteeffects.h
 	src/io/gfx/sprite.cpp
 	src/io/gfx/sprite.h
 	src/io/gfx/video.cpp

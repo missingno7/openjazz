@@ -24,7 +24,6 @@
 
 #include "SDL_wrapper.h"
 #include "setup.h"
-#include "paletteeffects.h"
 #include "platforms/platforms.h"
 
 // Constants
@@ -113,7 +112,7 @@ class Video {
 		void       moviePlayback         (bool status);
 
 		void       update                (SDL_Event *event);
-		void       flip                  (int mspf, PaletteEffect* paletteEffects = NULL, bool effectsStopped = false);
+		void       flip                  ();
 
 		void       clearScreen           (int index);
 

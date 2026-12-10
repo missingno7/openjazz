@@ -82,7 +82,6 @@ enum LevelStage {
 class Anim;
 class File;
 class Game;
-class PaletteEffect;
 class Sprite;
 
 /// Base class for all level classes
@@ -115,7 +114,6 @@ class Level {
 
 	protected:
 		Game*          game;
-		PaletteEffect* paletteEffects; ///< Palette effects in use while playing the level
 		SDL_Color      palette[MAX_PALETTE_COLORS]; ///< Palette in use while playing the level
 		int            sprites; ///< The number of sprite that have been loaded
 		unsigned int   tickOffset; ///< Level time offset from system time

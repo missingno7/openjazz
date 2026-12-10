@@ -517,12 +517,10 @@ int play () {
  * Called once per game iteration. Updates timing, video, and input
  *
  * @param type Type of loop. Normal, typing, or input configuration
- * @param paletteEffects Palette effects to apply to video output
- * @param effectsStopped Whether the effects should be applied without advancing
  *
  * @return Error code
  */
-int loop (LoopType type, PaletteEffect* paletteEffects, bool effectsStopped) {
+int loop (LoopType type) {
 
 	SDL_Event event;
 	int prevTicks, ret;
@@ -541,7 +539,7 @@ int loop (LoopType type, PaletteEffect* paletteEffects, bool effectsStopped) {
 	}
 
 	// Show what has been drawn
-	video.flip(globalTicks - prevTicks, paletteEffects, effectsStopped);
+	video.flip();
 
 
 	// Process system events

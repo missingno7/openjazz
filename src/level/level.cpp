@@ -61,7 +61,6 @@ Level::Level (Game* owner) :
 
 	// Arbitrary initial value
 	smoothfps = 50.0f;
-	paletteEffects = NULL;
 	paused = false;
 
 	// Set the level stage
@@ -77,8 +76,6 @@ Level::Level (Game* owner) :
 Level::~Level () {
 
 	stopMusic();
-
-	if (paletteEffects) delete paletteEffects;
 
 }
 
@@ -121,9 +118,6 @@ int Level::playScene (const char* file) {
 
 	JJ1Scene* scene;
 	int ret;
-
-	delete paletteEffects;
-	paletteEffects = NULL;
 
 	try {
 
@@ -653,7 +647,7 @@ int Level::loop (bool& menu, int& option, bool& message) {
 
 
 	// Main loop
-	if (::loop(NORMAL_LOOP, paletteEffects, paused) == E_QUIT) return E_QUIT;
+	if (::loop(NORMAL_LOOP) == E_QUIT) return E_QUIT;
 
 
 	if (menu) {

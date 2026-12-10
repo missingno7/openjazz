@@ -21,8 +21,7 @@
 #ifndef _LOOP_H
 #define _LOOP_H
 
-
-#include "io/gfx/paletteeffects.h"
+#include "OpenJazz.h"
 
 
 // Constants
@@ -57,7 +56,7 @@ enum LoopType {
 
 // Function in main.cpp
 
-EXTERN int loop (LoopType type, PaletteEffect* paletteEffects = nullptr, bool effectsStopped = false);
+EXTERN int loop (LoopType type);
 
 #endif
 
