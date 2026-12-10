@@ -82,6 +82,8 @@ Different on purpose:
 - The original's detail setting is replaced by OpenJazz's setup options.
 - Keys which the player uses to control the game don't save, load, or change the volume at the same time.
 - Bonus stages that are missing are skipped.
+- In the menus, snow goes on falling when another difficulty or episode is chosen. The original starts it anew.
+- Starting a new game asks for the kind of game (alone or over the network) first.
 - Turbo difficulty is faster in every level. In the original, the first level of a world has got the normal speed after the
   approach to its planet, and a loaded game keeps the speed of the game before it.
 

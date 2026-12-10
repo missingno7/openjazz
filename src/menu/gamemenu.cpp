@@ -50,8 +50,11 @@
  * Create the game menu.
  *
  * @param file File containing menu graphics
+ * @param mainPalette The main menu's colours
+ * @param mainPicture The main menu's picture
+ * @param plasma Animated background
  */
-GameMenu::GameMenu (File *file, const SDL_Color* mainPalette, SDL_Surface* mainPicture) {
+GameMenu::GameMenu (File *file, const SDL_Color* mainPalette, SDL_Surface* mainPicture, Plasma& plasma): plasma(plasma) {
 
 	difficulty = difficultyType::Normal;
 	randomSeed = static_cast<unsigned int>(std::time(nullptr));
@@ -122,7 +125,6 @@ GameMenu::~GameMenu () {
 		video.destroySurface(episodeScreens[i]);
 
 	video.destroySurface(difficultyScreen);
-	video.destroySurface(difficultyBackdrop);
 
 	delete fileMenu;
 
@@ -173,7 +175,7 @@ int GameMenu::runGame (std::unique_ptr<Game> game) {
 			video.setPalette(scorePalette);
 			SDL_Rect dst = {(canvasW - SW) / 2, (canvasH - SH) / 2, SW, SH};
 			SDL_BlitSurface(mainScreen, nullptr, canvas, &dst);
-			ret = jj1menu::highScores(highScoreName, episode, score);
+			ret = jj1menu::highScores(plasma, highScoreName, episode, score);
 			if (ret < 0) return ret;
 		}
 		if (ret == E_FILE) return message("FILE NOT FOUND OR CORRUPTED");
@@ -199,7 +201,7 @@ unsigned int GameMenu::randomValue (unsigned int range) {
 }
 
 /// Move each portrait pixel along the original 32-frame, 8.8 fixed-point lines.
-int GameMenu::transitionDifficulty (int previous, int next, int mode) {
+int GameMenu::transitionDifficulty (SDL_Surface* page, int previous, int next, int mode) {
 
 	struct Pixel { int x, y, colour; };
 	struct Line { Pixel from, to; };
@@ -248,14 +250,17 @@ int GameMenu::transitionDifficulty (int previous, int next, int mode) {
 	const int ox = (canvasW - SW) / 2 + 128, oy = (canvasH - SH) / 2 + 70;
 	jj1menu::SurfacePtr frame(video.createSurface(nullptr, 128, 100));
 	const char* names[] = {"easy", "medium", "hard", "turbo"};
+	const auto* background = static_cast<const unsigned char*>(canvas->pixels) + oy * canvas->pitch + ox;
 	for (int step = 1; step <= 32; step++) {
-		SDL_BlitSurface(difficultyBackdrop, nullptr, canvas, nullptr);
+		// What is behind the portrait
+		SDL_Rect dst = {ox, oy, 112, 98};
+		SDL_Rect src = {128, 70, 112, 98};
+		plasma.hideSnow();
+		SDL_BlitSurface(page, &src, canvas, &dst);
 		jj1menu::text(names[next], 100, 105 + next * 14, 8);
 		auto* dest = static_cast<unsigned char*>(frame->pixels);
-		const auto* background = static_cast<const unsigned char*>(canvas->pixels);
 		for (int row = 0; row < 98; row++)
-			std::copy(background + (oy + row) * canvas->pitch + ox,
-				background + (oy + row) * canvas->pitch + ox + 128, dest + (row + 1) * frame->pitch + 2);
+			std::copy_n(background + row * canvas->pitch, 126, dest + (row + 1) * frame->pitch + 2);
 		auto interpolate = [&](int from, int to) {
 			const int delta = static_cast<int16_t>((to - from) * 256) >> 5;
 			return static_cast<uint16_t>(from * 256 + delta * step) >> 8;
@@ -266,8 +271,9 @@ int GameMenu::transitionDifficulty (int previous, int next, int mode) {
 			dest[y * frame->pitch + x] = interpolate(line.from.colour, line.to.colour);
 		}
 		SDL_Rect inner = {2, 1, 112, 98};
-		SDL_Rect dst = {ox, oy, 112, 98};
+		dst = {ox, oy, 112, 98};
 		SDL_BlitSurface(frame.get(), &inner, canvas, &dst);
+		plasma.draw(page);
 		if (::loop(NORMAL_LOOP) == E_QUIT) return E_QUIT;
 		SDL_Delay(1000 / 70);
 	}
@@ -283,20 +289,31 @@ int GameMenu::chooseDifficulty () {
 	for (int i = 0; i < 256; i++) std::swap(portraitRows[randomValue(128)], portraitRows[randomValue(128)]);
 	difficulty = difficultyType::Normal;
 	video.setPalette(menuPalette);
-	video.clearScreen(0);
-	jj1menu::menuBox(80, 60, 242, 180);
-	jj1menu::text("select difficulty", 88, 60, 0, false);
-	jj1menu::bevel(96, 102, 60, 59, 0xF2, 0xF1);
-	for (int i = 0; i < 4; i++) jj1menu::text(names[i], 100, 105 + i * 14);
-	video.destroySurface(difficultyBackdrop);
-	difficultyBackdrop = video.createSurface(nullptr, canvasW, canvasH);
-	SDL_BlitSurface(canvas, nullptr, difficultyBackdrop, nullptr);
-	jj1menu::text(names[1], 100, 119, 8);
-	SDL_Rect src = {180, 0, 112, 98};
-	SDL_Rect dst = {(canvasW - SW) / 2 + 128, (canvasH - SH) / 2 + 70, 112, 98};
-	SDL_BlitSurface(difficultyScreen, &src, canvas, &dst);
+	jj1menu::SurfacePtr page; // Without what depends on the choice
+	auto draw = [&]() {
+		plasma.hideSnow();
+		video.clearScreen(0);
+		jj1menu::menuBox(80, 60, 242, 180);
+		jj1menu::text("select difficulty", 88, 60, 0, false);
+		jj1menu::bevel(96, 102, 60, 59, 0xF2, 0xF1);
+		for (int i = 0; i < 4; i++) jj1menu::text(names[i], 100, 105 + i * 14);
+		page = jj1menu::capture();
+		const int choice = +difficulty;
+		jj1menu::text(names[choice], 100, 105 + choice * 14, 8);
+		SDL_Rect src = {(choice & 1) * 160 + 20, (choice >> 1) * 100, 112, 98};
+		SDL_Rect dst = {(canvasW - SW) / 2 + 128, (canvasH - SH) / 2 + 70, 112, 98};
+		SDL_BlitSurface(difficultyScreen, &src, canvas, &dst);
+	};
+	draw();
+	plasma.draw(page.get());
 	if (jj1menu::fade(menuPalette, true, 31) == E_QUIT) return E_QUIT;
+	bool fullscreen = video.isFullscreen();
 	while (true) {
+		if (fullscreen != video.isFullscreen()) {
+			fullscreen = video.isFullscreen();
+			draw();
+		}
+		plasma.draw(page.get());
 		if (::loop(NORMAL_LOOP) == E_QUIT) return E_QUIT;
 		int next = +difficulty;
 		if (controls.release(C_UP) || controls.release(C_LEFT)) next = (next + 3) & 3;
@@ -314,14 +331,15 @@ int GameMenu::chooseDifficulty () {
 		}
 		if (next != static_cast<int>(+difficulty)) {
 			playSound(SE::JUMPA);
+			plasma.hideSnow();
 			for (int i = 0; i < 4; i++) jj1menu::text(names[i], 100, 105 + i * 14, i == next? 8: 0);
-			if (transitionDifficulty(+difficulty, next, 0) == E_QUIT) return E_QUIT;
+			if (transitionDifficulty(page.get(), +difficulty, next, 0) == E_QUIT) return E_QUIT;
 			difficulty = static_cast<difficultyType>(next);
 		}
 		const bool back = controls.release(C_ESCAPE);
 		if (selected || back) {
 			playConfirmSound();
-			if (transitionDifficulty(+difficulty, +difficulty, back? 1: 2) == E_QUIT) return E_QUIT;
+			if (transitionDifficulty(page.get(), +difficulty, +difficulty, back? 1: 2) == E_QUIT) return E_QUIT;
 			if (jj1menu::fade(menuPalette, false, 15) == E_QUIT) return E_QUIT;
 			return back? E_RETURN: E_NONE;
 		}
@@ -505,7 +523,7 @@ int GameMenu::newGameLevel (GameModeType mode) {
 
 		if (ret < 0) break;
 
-		ret = newGameDifficulty(mode, fileName);
+		ret = playNewGame(mode, fileName);
 
 		if (ret < 0) break;
 
@@ -551,10 +569,9 @@ int GameMenu::newGameEpisode (GameModeType mode) {
 	available[10] = mode == M_SINGLE && File::exists("BONUS.000", PATH_TYPE_GAME);
 	int episode = !available[0] && available[9]? 9: 0;
 	int previous = episode;
-	bool first = true;
-	video.setPalette(palette);
-	while (true) {
-		video.clearScreen(0);
+	jj1menu::SurfacePtr page;
+	auto draw = [&](int picture) {
+		plasma.hideSnow();
 		jj1menu::menuBox(8, 16, 312, 196);
 		jj1menu::text("episodes", 160 - jj1menu::textWidth("episodes", false) / 2, 16, 0, false);
 		jj1menu::bevel(163, 49, 136, 112, 0xF2, 0xF1);
@@ -574,17 +591,29 @@ int GameMenu::newGameEpisode (GameModeType mode) {
 				if (SDL_MUSTLOCK(canvas)) SDL_UnlockSurface(canvas);
 			}
 		}
-		const int picture = episode == 10? episodes - 1: episode;
+		if (picture == 10) picture = episodes - 1;
 		if (picture < episodes) {
 			SDL_Rect dst = {(canvasW - SW) / 2 + 164, (canvasH - SH) / 2 + 50, 134, 110};
 			SDL_BlitSurface(episodeScreens[picture], nullptr, canvas, &dst);
 		}
-		jj1menu::text("f2 multiplayer", 166, 38, 8);
 		jj1menu::text("f3 custom level", 166, 178, 8);
-		if (first) {
-			if (jj1menu::fade(palette, true, 31) == E_QUIT) return E_QUIT;
-			first = false;
+		page = jj1menu::capture();
+	};
+	auto restart = [&]() {
+		video.setPalette(palette);
+		video.clearScreen(0);
+		draw(episode);
+		plasma.draw(page.get());
+	};
+	restart();
+	if (jj1menu::fade(palette, true, 31) == E_QUIT) return E_QUIT;
+	bool fullscreen = video.isFullscreen();
+	while (true) {
+		if (fullscreen != video.isFullscreen()) {
+			fullscreen = video.isFullscreen();
+			restart();
 		}
+		plasma.draw(page.get());
 		if (::loop(NORMAL_LOOP) == E_QUIT) return E_QUIT;
 		if (controls.release(C_ESCAPE)) return jj1menu::fade(palette, false, 15) == E_QUIT? E_QUIT: E_NONE;
 		previous = episode;
@@ -609,7 +638,9 @@ int GameMenu::newGameEpisode (GameModeType mode) {
 		}
 		if (previous != episode) {
 			playSound(SE::JUMPA);
-			if (blendEpisode(previous, episode, direction? direction: 1) == E_QUIT) return E_QUIT;
+			draw(previous);
+			if (blendEpisode(page.get(), previous, episode, direction? direction: 1) == E_QUIT) return E_QUIT;
+			draw(episode);
 		}
 		if (selected) {
 			if (available[episode]) {
@@ -617,32 +648,19 @@ int GameMenu::newGameEpisode (GameModeType mode) {
 				return selectEpisode(mode, episode);
 			}
 			if (message("EPISODE NOT AVAILABLE") == E_QUIT) return E_QUIT;
-			video.setPalette(palette);
+			restart();
 		}
 		if (controls.releaseKey(SDLK_F3)) {
 			const int ret = newGameLevel(mode);
 			if (ret == E_QUIT) return E_QUIT;
-			video.setPalette(palette);
+			restart();
 		}
-#if defined(USE_SOCKETS) || defined(USE_SDL_NET)
-		if (controls.releaseKey(SDLK_F2)) {
-			const char* modes[] = {"co-op game", "battle", "team battle", "race", "join game"};
-			int choice = 0;
-			const int ret = generic("MULTIPLAYER", modes, 5, choice);
-			if (ret == E_QUIT) return E_QUIT;
-			if (ret >= 0) {
-				const int result = choice == 4? joinGame(): newGameEpisode(static_cast<GameModeType>(choice + 1));
-				if (result == E_QUIT) return E_QUIT;
-			}
-			video.setPalette(palette);
-		}
-#endif
 		SDL_Delay(1000 / 70);
 	}
 }
 
 /// The episode image fades through the palette's grey ramp while the old image slides.
-int GameMenu::blendEpisode (int previous, int next, int direction) {
+int GameMenu::blendEpisode (SDL_Surface* page, int previous, int next, int direction) {
 
 	const int a = previous == 10? episodes - 1: previous;
 	const int b = next == 10? episodes - 1: next;
@@ -660,6 +678,7 @@ int GameMenu::blendEpisode (int previous, int next, int direction) {
 				work[i].b = step(work[i].b, target[i].b);
 			}
 			video.changePalette(work, 0, 256);
+			plasma.draw(page);
 			if (::loop(NORMAL_LOOP) == E_QUIT) return E_QUIT;
 			SDL_Delay(1000 / 70);
 		}
@@ -667,10 +686,8 @@ int GameMenu::blendEpisode (int previous, int next, int direction) {
 	};
 	jj1menu::SurfacePtr oldPage(video.createSurface(nullptr, SW, SH));
 	jj1menu::SurfacePtr newPage(video.createSurface(nullptr, SW, SH));
-	SDL_Rect centre = {(canvasW - SW) / 2, (canvasH - SH) / 2, SW, SH};
-	SDL_BlitSurface(canvas, &centre, oldPage.get(), nullptr);
-	SDL_BlitSurface(oldPage.get(), nullptr, newPage.get(), nullptr);
 	SDL_Rect picture = {164, 50, 134, 110};
+	SDL_BlitSurface(episodeScreens[a], nullptr, oldPage.get(), &picture);
 	SDL_BlitSurface(episodeScreens[b], nullptr, newPage.get(), &picture);
 	std::array<unsigned char, 65536> oldPixels = {}, newPixels = {};
 	for (int row = 0; row < SH; row++) {
@@ -691,7 +708,9 @@ int GameMenu::blendEpisode (int previous, int next, int direction) {
 					(greyPalette[newColour].r / 4 * (tick * 2) >> 7);
 			}
 		SDL_Rect dst = {(canvasW - SW) / 2 + 164, (canvasH - SH) / 2 + 50, 136, 110};
+		plasma.hideSnow();
 		SDL_BlitSurface(frame.get(), nullptr, canvas, &dst);
+		plasma.draw(page);
 		if (::loop(NORMAL_LOOP) == E_QUIT) return E_QUIT;
 		if (controls.hasInput() || controls.wasCursorReleased()) break;
 		const unsigned int deadline = start + (tick + 1) * 1000 / 70, now = SDL_GetTicks();
@@ -699,6 +718,7 @@ int GameMenu::blendEpisode (int previous, int next, int direction) {
 	}
 
 	SDL_Rect dst = {(canvasW - SW) / 2 + 164, (canvasH - SH) / 2 + 50, 134, 110};
+	plasma.hideSnow();
 	SDL_BlitSurface(episodeScreens[b], nullptr, canvas, &dst);
 	return toward(palette);
 }
@@ -815,7 +835,49 @@ int GameMenu::joinGame () {
  * @return Error code
  */
 int GameMenu::newGame () {
+
+	GameModeType mode = M_SINGLE;
+
+#if defined(USE_SOCKETS) || defined(USE_SDL_NET)
+	const char *modes[6] = {"new single player game", "new co-op game", "new battle", "new team battle", "new race",
+		"join game"};
+	int option = 0;
+
+	while (true) {
+
+		video.setPalette(menuPalette);
+
+		int ret = generic("NEW GAME", modes, 6, option);
+
+		if (ret < 0) return (ret == E_QUIT)? E_QUIT: E_NONE;
+
+		if (option == 5) {
+
+			if (joinGame() == E_QUIT) return E_QUIT;
+
+			continue;
+
+		}
+
+		ret = chooseDifficulty();
+
+		if (ret == E_QUIT) return E_QUIT;
+
+		if (ret >= 0) {
+
+			mode = static_cast<GameModeType>(option);
+
+			break;
+
+		}
+
+	}
+#else
 	const int ret = chooseDifficulty();
-	if (ret < 0) return ret == E_QUIT? E_QUIT: E_NONE;
-	return newGameEpisode(M_SINGLE);
+
+	if (ret < 0) return (ret == E_QUIT)? E_QUIT: E_NONE;
+#endif
+
+	return newGameEpisode(mode);
+
 }

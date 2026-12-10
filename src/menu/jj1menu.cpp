@@ -211,7 +211,15 @@ int jj1menu::fade (SDL_Color* palette, bool in, int steps) {
 	return E_NONE;
 }
 
-int jj1menu::highScores (std::string& playerName, int episode, int score) {
+/// Copy what is in the middle of the canvas.
+jj1menu::SurfacePtr jj1menu::capture () {
+	SurfacePtr picture(video.createSurface(nullptr, SW, SH));
+	SDL_Rect source = {(canvasW - SW) / 2, (canvasH - SH) / 2, SW, SH};
+	SDL_BlitSurface(canvas, &source, picture.get(), nullptr);
+	return picture;
+}
+
+int jj1menu::highScores (Plasma& plasma, std::string& playerName, int episode, int score) {
 	HiScore scores[10];
 	loadScores(scores);
 	bool entering = episode >= 0 && episode < 10 && score > scores[episode].score;
@@ -221,20 +229,19 @@ int jj1menu::highScores (std::string& playerName, int episode, int score) {
 		std::strcpy(scores[episode].name, name.c_str());
 	}
 	unsigned int until = globalTicks + 10000;
+	plasma.hideSnow();
 	drawScores(scores);
 	const int ox = (canvasW - SW) / 2, oy = (canvasH - SH) / 2;
-	SurfacePtr picture(video.createSurface(nullptr, SW, SH));
-	SDL_Rect source = {ox, oy, SW, SH};
-	SDL_BlitSurface(canvas, &source, picture.get(), nullptr);
-	Plasma plasma;
+	SurfacePtr picture = capture();
 	while (true) {
-		plasma.draw(canvas, picture.get(), ox, oy);
+		plasma.hideSnow();
 		if (entering) {
 			video.drawRect(ox + 94, oy + 60 + episode * 12, 104, 10, 0x10);
 			const int end = text(name.c_str(), 94, 60 + episode * 12, 8);
 			if ((globalTicks / 210) & 1)
 				video.drawRect(ox + end + 1, oy + 60 + episode * 12, 9, 10, 0xF6);
 		}
+		plasma.draw(picture.get());
 		const int key = ::loop(entering? TYPING_LOOP: NORMAL_LOOP);
 		if (key == E_QUIT) return E_QUIT;
 		if (entering) {

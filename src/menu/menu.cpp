@@ -347,7 +347,7 @@ int Menu::textInput (const char* request, char*& text, bool ip) {
 
 		if (controls.release(C_RIGHT) && (cursor < strlen(input))) cursor++;
 
-		if (jj1menu::accept()) {
+		if (controls.release(C_ENTER)) {
 
 			playConfirmSound();
 

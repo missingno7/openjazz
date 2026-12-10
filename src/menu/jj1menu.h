@@ -16,6 +16,7 @@
 #define _JJ1MENU_H
 
 #include "io/gfx/video.h"
+#include "plasma.h"
 #include <memory>
 #include <string>
 
@@ -35,7 +36,8 @@ int glyphs (const char* string, int x, int y, bool capitals = true);
 int text (const char* string, int x, int y, int add = 0, bool capitals = true);
 int textWidth (const char* string, bool capitals = true);
 int fade (SDL_Color* palette, bool in, int steps);
-int highScores (std::string& playerName, int episode = -1, int score = 0);
+SurfacePtr capture ();
+int highScores (Plasma& plasma, std::string& playerName, int episode = -1, int score = 0);
 int bonusStats (int finished, int gems, int time);
 
 }

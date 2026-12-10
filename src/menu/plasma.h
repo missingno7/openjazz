@@ -39,17 +39,18 @@ class Plasma {
 		unsigned int randomSeed;
 		unsigned int frame;
 		unsigned int lastTick;
-		bool holiday;
+		bool snowing;
+		bool hidden; ///< The snow has been taken off the screen
 
 		unsigned int randomValue(unsigned int limit);
 		void seedDrop(int index, bool nearTop);
-		void stepDrops(SDL_Surface* screen, SDL_Surface* background, int xOffset, int yOffset);
+		void stepDrops(SDL_Surface* picture, SDL_Surface* normal, SDL_Surface* highlighted);
 
 	public:
 		Plasma();
-		void reset(bool holidaySeason);
-		void draw(SDL_Surface* screen, SDL_Surface* background, int xOffset, int yOffset);
-		void restoreDrops(SDL_Surface* screen, int xOffset, int yOffset);
+		void reset(bool snow);
+		void draw(SDL_Surface* picture, SDL_Surface* normal = nullptr, SDL_Surface* highlighted = nullptr);
+		void hideSnow();
 };
 
 #endif

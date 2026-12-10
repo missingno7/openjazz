@@ -24,7 +24,6 @@
 
 
 #include "menu.h"
-#include "plasma.h"
 #include "jj1menu.h"
 
 #include "game/game.h"
@@ -59,10 +58,13 @@ MainMenu::MainMenu () : background(nullptr), highlight(nullptr), logo(nullptr), 
 
 	const time_t now = time(nullptr);
 	const tm* date = localtime(&now);
-	holiday = date && (date->tm_mon >= 10 || (date->tm_mon == 0 && date->tm_mday < 15));
+	bool holiday = date && (date->tm_mon >= 10 || (date->tm_mon == 0 && date->tm_mday < 15));
 	File file("MENU.000", PATH_TYPE_GAME);
+	// Only version 1.3 celebrates
 	const bool hasHolidayPicture = file.getSize() > 200000;
-	if (hasHolidayPicture && holiday) {
+	holiday = holiday && hasHolidayPicture;
+	plasma.reset(holiday);
+	if (holiday) {
 		file.skipRLE(); file.skipRLE(); file.skipRLE();
 	}
 	file.loadPalette(palette);
@@ -73,7 +75,7 @@ MainMenu::MainMenu () : background(nullptr), highlight(nullptr), logo(nullptr), 
 	}
 	video.enableColorKey(pictureOwner.get(), 0);
 	video.enableColorKey(highlightOwner.get(), 0);
-	std::unique_ptr<GameMenu> newGameMenu(new GameMenu(&file, palette, pictureOwner.get()));
+	std::unique_ptr<GameMenu> newGameMenu(new GameMenu(&file, palette, pictureOwner.get(), plasma));
 	background = pictureOwner.release();
 	highlight = highlightOwner.release();
 	logo = logoOwner.release();
@@ -143,8 +145,6 @@ int MainMenu::run () {
 	const SDL_Rect options[6] = {
 		{92, 35, 136, 22}, {90, 58, 142, 22}, {88, 83, 144, 22},
 		{84, 109, 152, 23}, {82, 137, 156, 26}, {78, 166, 166, 29}};
-	Plasma plasma;
-	plasma.reset(holiday);
 	int option = 0, previous = -1, attract = 0;
 	unsigned int idleTime = globalTicks + T_DEMO;
 	std::string unusedName;
@@ -153,31 +153,46 @@ int MainMenu::run () {
 	jj1menu::prepareSounds();
 	video.clearScreen(0);
 	bool redraw = true, fadeIn = true;
-	jj1menu::SurfacePtr picture(video.createSurface(nullptr, SW, SH));
+	bool fullscreen = video.isFullscreen();
+	// The snow settles on these
+	jj1menu::SurfacePtr picture, normal, highlighted;
+	auto copy = [](SDL_Surface* source) {
+		jj1menu::SurfacePtr target(video.createSurface(nullptr, SW, SH));
+		SDL_BlitSurface(source, nullptr, target.get(), nullptr);
+		return target;
+	};
 
 	while (true) {
+		if (fullscreen != video.isFullscreen()) {
+			// The canvas is new
+			fullscreen = video.isFullscreen();
+			redraw = true;
+		}
 		const int ox = (canvasW - SW) / 2, oy = (canvasH - SH) / 2;
 		SDL_Rect dst = {ox, oy, SW, SH};
 		if (redraw) {
-			SDL_BlitSurface(background, nullptr, picture.get(), nullptr);
+			plasma.hideSnow();
+			normal = copy(background);
+			highlighted = copy(highlight);
+			picture = copy(normal.get());
 			SDL_Rect highlightDst = options[option];
-			SDL_BlitSurface(highlight, &options[option], picture.get(), &highlightDst);
+			SDL_BlitSurface(highlighted.get(), &options[option], picture.get(), &highlightDst);
 			SDL_BlitSurface(picture.get(), nullptr, canvas, &dst);
 			previous = option;
 			redraw = false;
 		} else if (previous != option) {
-			plasma.restoreDrops(canvas, ox, oy);
+			plasma.hideSnow();
 			SDL_Rect oldDst = options[previous];
-			SDL_BlitSurface(background, &options[previous], picture.get(), &oldDst);
+			SDL_BlitSurface(normal.get(), &options[previous], picture.get(), &oldDst);
 			SDL_Rect newDst = options[option];
-			SDL_BlitSurface(highlight, &options[option], picture.get(), &newDst);
+			SDL_BlitSurface(highlighted.get(), &options[option], picture.get(), &newDst);
 			oldDst.x += ox; oldDst.y += oy;
 			newDst.x += ox; newDst.y += oy;
 			SDL_BlitSurface(picture.get(), &options[previous], canvas, &oldDst);
 			SDL_BlitSurface(picture.get(), &options[option], canvas, &newDst);
 			previous = option;
 		}
-		plasma.draw(canvas, picture.get(), ox, oy);
+		plasma.draw(picture.get(), normal.get(), highlighted.get());
 		// Branding belongs in the extra canvas, outside the 320 x 200 picture.
 		if (canvasW >= SW + 2 * static_cast<int>(oj_logo.width) && logo) {
 			SDL_Rect logoDst = {0, canvasH - static_cast<int>(oj_logo.height), 0, 0};
@@ -225,7 +240,7 @@ int MainMenu::run () {
 		}
 		if (globalTicks >= idleTime) {
 			if (attract == 1 || attract == 3) {
-				const int ret = jj1menu::highScores(unusedName);
+				const int ret = jj1menu::highScores(plasma, unusedName);
 				if (ret == E_QUIT) return E_QUIT;
 			}
 			try {

@@ -23,6 +23,7 @@
 #ifndef _MENU_H
 #define _MENU_H
 
+#include "plasma.h"
 #include "game/gamemode.h"
 #include "debug.h"
 
@@ -69,8 +70,8 @@ class GameMenu : public Menu {
 
 	private:
 		SDL_Surface*   episodeScreens[MAX_EPISODES]; ///< Episode images
-		SDL_Surface*   difficultyBackdrop = nullptr; ///< Clean portrait panel
 		SDL_Surface*   difficultyScreen; ///< 4 difficulty images
+		Plasma&        plasma; ///< Animated background, owned by MainMenu
 		SDL_Surface*   mainScreen; ///< Main menu picture, owned by MainMenu
 		SDL_Color      scorePalette[MAX_PALETTE_COLORS]; ///< Main menu colours
 		SDL_Color      palette[MAX_PALETTE_COLORS]; ///< Episode selection palette
@@ -87,8 +88,8 @@ class GameMenu : public Menu {
 		int runGame (std::unique_ptr<Game> game);
 		unsigned int randomValue (unsigned int range);
 		int chooseDifficulty ();
-		int blendEpisode (int previous, int next, int direction);
-		int transitionDifficulty (int previous, int next, int mode);
+		int blendEpisode (SDL_Surface* page, int previous, int next, int direction);
+		int transitionDifficulty (SDL_Surface* page, int previous, int next, int mode);
 		int newGameDifficulty (GameModeType mode, char* firstLevel);
 		int newGameDifficulty (GameModeType mode, int levelNum, int worldNum);
 		int newGameLevel      (GameModeType mode);
@@ -98,7 +99,7 @@ class GameMenu : public Menu {
 		int loadGameCustom    ();
 
 	public:
-		GameMenu(File* file, const SDL_Color* mainPalette, SDL_Surface* mainPicture);
+		GameMenu(File* file, const SDL_Color* mainPalette, SDL_Surface* mainPicture, Plasma& plasma);
 		~GameMenu();
 
 		int newGame  ();
@@ -131,7 +132,7 @@ class SetupMenu : public Menu {
 class MainMenu : public Menu {
 
 	private:
-		bool         holiday; ///< November through 14 January
+		Plasma       plasma; ///< Animated background
 		SDL_Surface* background; ///< Menu image
 		SDL_Surface* highlight; ///< Menu image with highlighted text
 		SDL_Surface* logo; ///< OJ logo image
