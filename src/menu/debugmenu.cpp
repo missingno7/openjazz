@@ -55,12 +55,10 @@ class DebugPage {
 
 class PageDisplay final : public DebugPage {
 	int chosen = 0;
-	static constexpr int nOptions = 7;
+	static constexpr int nOptions = 3;
 
-	std::array<ShowFlags, nOptions> debugFlags = { DS_TILEMASK, DS_BGTILES, DS_FGTILES, DS_ANIMTILES,
-		DS_PLAYERAREA, DS_PLAYERBASE, DS_PLAYEREVENTTILE };
-	const char *debugOptions[nOptions] = { "tilemask", "background tiles", "foreground tiles",
-		"animated tiles", "player area", "player base", "player event tile" };
+	std::array<ShowFlags, nOptions> debugFlags = { DS_TILEMASK, DS_EVENTS, DS_PLAYERAREA };
+	const char *debugOptions[nOptions] = { "tilemask", "event tiles", "player area" };
 
 	void toggleFlag() {
 		if(debug::showFlags & debugFlags[chosen])

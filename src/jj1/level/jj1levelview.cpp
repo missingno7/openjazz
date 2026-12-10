@@ -18,6 +18,7 @@
 
 #include "jj1levelview.h"
 
+#include "debug.h"
 #include "io/file.h"
 #include "io/gfx/video.h"
 #include "setup.h"
@@ -597,6 +598,45 @@ void JJ1LevelView::drawBossEnergy () {
 }
 
 
+#if OJ_DEBUG
+/**
+ * Mark what has been selected in the debug menu.
+ */
+void JJ1LevelView::drawDebugInfo () {
+
+	for (int y = std::max(0, -originY); y < height; y++) {
+
+		for (int x = std::max(0, -originX); x < width; x++) {
+
+			const int levelX = originX + x;
+			const int levelY = originY + y;
+
+			if ((levelX >= LEVEL_WIDTH) || (levelY >= LEVEL_HEIGHT)) continue;
+
+			const uint16_t tile = sim.map[getCell(levelX, levelY)];
+			uint8_t& pixel = pixels[(y * pitch) + x];
+
+			// Leave part of the pixels as they are
+
+			const bool dotted = ((levelX + levelY) % 2) == 0;
+			const bool edge = ((levelX % TILE) == 0) || ((levelY % TILE) == 0);
+
+			const bool solid = (sim.blockMask[tile & 0xFF][(levelY % TILE) / 4] >> ((levelX % TILE) / 4)) & 1;
+			const bool player = (levelX >= sim.playerX) && (levelX < sim.playerX + TILE) &&
+				(levelY >= sim.playerY) && (levelY < sim.playerY + TILE);
+
+			if ((debug::showFlags & DS_TILEMASK) && solid && dotted) pixel = 88;
+			if ((debug::showFlags & DS_EVENTS) && (tile & 0x7F00) && edge) pixel = 95;
+			if ((debug::showFlags & DS_PLAYERAREA) && player && dotted) pixel = 32;
+
+		}
+
+	}
+
+}
+
+
+#endif
 /**
  * Draw the level.
  */
@@ -648,6 +688,10 @@ void JJ1LevelView::draw () {
 	if (sim.level.hasWater()) drawWater();
 	if (tally) drawTally(true);
 	if (done) drawTally(false);
+
+#if OJ_DEBUG
+	drawDebugInfo();
+#endif
 
 	panel.draw(pixels + ((canvasH - JJ1LevelPanel::HEIGHT) * pitch), pitch, canvasW);
 

@@ -34,12 +34,8 @@ enum Page {
 enum ShowFlags {
 	DS_NONE = 0,
 	DS_TILEMASK = 1 << 0,
-	DS_BGTILES = 1 << 1,
-	DS_FGTILES = 1 << 2,
-	DS_ANIMTILES = 1 << 3,
-	DS_PLAYERAREA = 1 << 4,
-	DS_PLAYERBASE = 1 << 5,
-	DS_PLAYEREVENTTILE = 1 << 6
+	DS_EVENTS = 1 << 1,
+	DS_PLAYERAREA = 1 << 2
 };
 
 /// Debug cheat flags

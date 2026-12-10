@@ -80,6 +80,9 @@ class JJ1LevelView {
 		void drawText (const std::string& text, int x, int y, Alignment alignment);
 		void drawTally (bool captions);
 		void drawBossEnergy ();
+#if OJ_DEBUG
+		void drawDebugInfo ();
+#endif
 
 	public:
 		explicit JJ1LevelView (const jj1::Sim& levelSim);
