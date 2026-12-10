@@ -72,7 +72,7 @@ class JJ1LevelView {
 		void    updateBackground (bool redraw);
 
 		void drawBackground ();
-		void drawPicture (const jj1::SpriteFrame& picture, int x, int y, int attr, int player = 0);
+		void drawPicture (const jj1::SpriteFrame& picture, int x, int y, int shift, int attr, int player = 0);
 		void drawSkyOrb (int x, int y, const Block& block);
 		void drawReflection (int x, int y, int colour);
 		void drawItem (const jj1::DrawItem& item);
