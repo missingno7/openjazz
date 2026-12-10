@@ -93,6 +93,8 @@ set(OJ_SOURCES
 	src/jj1/level/jj1demolevel.cpp
 	src/jj1/level/jj1level.cpp
 	src/jj1/level/jj1level.h
+	src/jj1/level/jj1levelpalette.cpp
+	src/jj1/level/jj1levelpalette.h
 	src/jj1/level/jj1levelview.cpp
 	src/jj1/level/jj1levelview.h
 	src/jj1/planet/jj1planet.cpp

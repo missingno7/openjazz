@@ -316,7 +316,7 @@ void JJ1Level::receive (unsigned char* buffer) {
 				if (buffer[4] == 0) tile = (tile & 0xFF00) | buffer[5];
 				else if (buffer[4] == 2) tile = (tile & 0x80FF) | ((buffer[5] & 0x7F) << 8);
 
-				sim.setTile(index, tile);
+				sim.receiveTile(index, tile);
 				if (!sharedMap.empty()) sharedMap[index] = tile;
 
 			}
@@ -558,9 +558,7 @@ void JJ1Level::start () {
 
 	playMusic(sim.level.music.c_str());
 
-	view->fadeTo(1, 0, 0, 0);
-	view->pass();
-	view->fadeIn(START_FADE);
+	view->fadeFrom(START_FADE, 0, 0, 0);
 
 }
 

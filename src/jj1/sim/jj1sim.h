@@ -424,7 +424,7 @@ class Sim {
 		void finishLevel ();
 		void restartLevel ();
 		void hitByShot (int spriteNo, int x, int y);
-		void setTile (int index, uint16_t tile);
+		void receiveTile (int index, uint16_t tile);
 		void drawPlayer (int x, int y, int anim, int frame);
 		void drawShot (int spriteNo, int x, int y);
 
@@ -645,6 +645,22 @@ class Sim {
 		void     updateDeadDevan (Actor& actor);
 		void     endBoss (Actor& actor, int camX, int camY);
 		void     moveBoss (Actor& actor, int spriteNo, int foot);
+		void     moveDevonShip (Actor& actor, int spriteNo);
+		void     moveDashBoss (Actor& actor);
+		void     moveBigBoss (Actor& actor);
+		void     moveOwlBoss (Actor& actor);
+		void     moveOwlEgg (Actor& actor, int foot);
+		void     moveTankBoss (Actor& actor, int spriteNo, int foot);
+		void     moveSlamBoss (Actor& actor);
+		void     moveZoonikBoss (Actor& actor);
+		void     moveDevanBoss (Actor& actor);
+		void     moveDevanBird (Actor& actor);
+		void     moveSubmarineBoss (Actor& actor);
+		void     moveSpikeMine (Actor& actor);
+		void     shakeBoss (Actor& actor, int range);
+		void     spawnBossPieces (int x, int y, int anim, int count);
+		void     setTile (int col, int row, int tile);
+		void     spawnMinion (int event, int x, int y, int parent, int phase);
 
 };
 

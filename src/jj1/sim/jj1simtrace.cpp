@@ -56,7 +56,7 @@ int Sim::traceMacro (const char* macroFileName, const char* traceFileName) {
 	Sim sim;
 
 	sim.newGame();
-	sim.difficulty = NORMAL; // The original's demos ignore what the file says
+	sim.difficulty = data[6] & 3;
 	sim.randomSeed = 0xF2DB0F9D; // As left behind by the snow in the original's menu
 
 	std::unique_ptr<char[]> levelFile(createFileName("LEVEL", data[2], data[4] | (data[5] << 8)));

@@ -279,7 +279,22 @@ struct EventDef {
 		struct { uint8_t radiusX, radiusY, phase, unused; int8_t hopSpeed; uint8_t stuck; } ship;
 
 		/// Dashing boss: step counter, phase, target tile column
-		struct { uint8_t unused[3], step, phase, tile; } dash;
+		struct { uint8_t unused[2], step, phase, tile, unused1; } dash;
+
+		/// Owl eggs: shell animation and fall speed; the last four bytes are machine state
+		struct { uint8_t shellAnim, fallSpeed, unused[4]; } egg;
+
+		/// Owl boss: eggs laid and frame of its carried egg
+		struct { uint8_t laid, unused[2], eggFrame, unused1[2]; } owl;
+
+		/// Zoonik: alternates running and vanishing; animation frame lives in the event template
+		struct { uint8_t nextRight, nextLeft, unused, burstTime, entered, state; } zoonik;
+
+		/// Devan's machine: timers of its two decorations and the original hit points
+		struct { uint8_t unused, shockTime, guardTime, fullHealth, unused1[2]; } devan;
+
+		/// Submarine: whirlpool animation period, mine radius, initialization flag
+		struct { uint8_t unused, period, radius, started, unused1[2]; } submarine;
 
 		/// Turning kinds: period, counter
 		struct { uint8_t delay, timer, unused[4]; } turner;

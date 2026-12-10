@@ -1255,7 +1255,7 @@ void Sim::hitByShot (int spriteNo, int x, int y) {
  * @param index Place in the map
  * @param tile New tile
  */
-void Sim::setTile (int index, uint16_t tile) {
+void Sim::receiveTile (int index, uint16_t tile) {
 
 	map[index] = tile;
 
