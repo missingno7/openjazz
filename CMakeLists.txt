@@ -112,7 +112,15 @@ set(OJ_SOURCES
 	src/jj1/save/jj1save.h
 	src/jj1/scene/jj1scene.cpp
 	src/jj1/scene/jj1scene.h
-	src/jj1/scene/jj1sceneload.cpp)
+	src/jj1/scene/jj1sceneload.cpp
+	src/jj1/sim/jj1leveldata.cpp
+	src/jj1/sim/jj1leveldata.h
+	src/jj1/sim/jj1sim.cpp
+	src/jj1/sim/jj1sim.h
+	src/jj1/sim/jj1simactors.cpp
+	src/jj1/sim/jj1simbosses.cpp
+	src/jj1/sim/jj1simhero.cpp
+	src/jj1/sim/jj1simshots.cpp)
 if(ANDROID)
 	add_library(OpenJazz SHARED ${OJ_SOURCES})
 	enable_language(C)
