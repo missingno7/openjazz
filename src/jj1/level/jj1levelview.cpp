@@ -256,8 +256,15 @@ void JJ1LevelView::updateBackground (bool redraw) {
 
 	const int left = sim.scrollCol * 4;
 	const int top = sim.scrollY;
-	const int waterTop = std::min<int>(drawnWater, sim.waterLevel);
-	const int waterBottom = std::max<int>(drawnWater, sim.waterLevel);
+	// The map is restored when the player has died, but that remains unseen at first
+
+	const bool restored = sim.respawnTimer && !respawnTimer;
+
+	// When the water rises, the row of its surface stays dry
+
+	const bool rising = (sim.waterLevel < drawnWater);
+	const int waterTop = rising? sim.waterLevel + 1: drawnWater;
+	const int waterBottom = rising? drawnWater + 1: sim.waterLevel;
 
 	for (int row = 0; row < BACKGROUND_HEIGHT; row++) {
 
@@ -272,7 +279,7 @@ void JJ1LevelView::updateBackground (bool redraw) {
 
 			bool changed = false;
 
-			if (!redraw && (x >= 0) && (x < LEVEL_WIDTH) && (y >= 0) && (y < LEVEL_HEIGHT)) {
+			if (!redraw && !restored && (x >= 0) && (x < LEVEL_WIDTH) && (y >= 0) && (y < LEVEL_HEIGHT)) {
 
 				const int cell = getCell(x, y);
 
@@ -286,7 +293,7 @@ void JJ1LevelView::updateBackground (bool redraw) {
 			else colour = getBackground(x, y, redraw, changed);
 
 			if (!redraw && sim.level.hasWater() && (y >= waterTop) && (y < waterBottom))
-				colour = (y >= sim.waterLevel)? colour | WATER: colour & ~WATER;
+				colour = rising? colour | WATER: colour & ~WATER;
 
 			background[(row * BACKGROUND_WIDTH) + col] = colour;
 
@@ -517,7 +524,9 @@ void JJ1LevelView::drawForeground (const DrawItem& item) {
  */
 void JJ1LevelView::drawWater () {
 
-	for (int y = std::max(0, sim.waterLevel - originY); y < height; y++)
+	// The background already has the right colours at the surface
+
+	for (int y = std::max(0, sim.waterLevel + 1 - originY); y < height; y++)
 		for (int x = 0; x < width; x++) pixels[(y * pitch) + x] |= WATER;
 
 }
