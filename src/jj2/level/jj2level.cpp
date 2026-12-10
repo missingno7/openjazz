@@ -95,8 +95,8 @@ JJ2Level::~JJ2Level () {
 	delete[] animSets;
 	delete[] spriteSet;
 
-	SDL_FreeSurface(flippedTileSet);
-	SDL_FreeSurface(tileSet);
+	video.destroySurface(flippedTileSet);
+	video.destroySurface(tileSet);
 
 	delete font;
 
