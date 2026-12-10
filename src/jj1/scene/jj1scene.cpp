@@ -262,6 +262,8 @@ JJ1Scene::JJ1Scene (const char * fileName) {
  */
 int JJ1Scene::play () {
 
+	bool answeredYes = false;
+
 	SDL_Rect dst;
 	unsigned int sceneIndex = 0;
 	JJ1SceneFrame* currentFrame = NULL;
@@ -317,6 +319,7 @@ int JJ1Scene::play () {
 
 		if(pages[sceneIndex].askForYesNo) {
 			downOrRight |= controls.release(C_ENTER) || controls.release(C_YES);
+			if (downOrRight) answeredYes = true;
 		} else {
 			upOrLeft = (controls.release(C_UP) || controls.release(C_LEFT));
 			downOrRight |= (controls.release(C_RIGHT) || controls.release(C_DOWN) || controls.release(C_ENTER));
@@ -338,7 +341,7 @@ int JJ1Scene::play () {
 				if (paletteEffect) delete paletteEffect;
 				video.moviePlayback(false);
 
-				return E_NONE;
+				return answeredYes? JJ1_SCENE_YES: E_NONE;
 
 			}
 

@@ -651,6 +651,9 @@ int JJ1Level::gameOver () {
 
 		sim.resetPlayer();
 
+		// The game ends if the player has no lives
+		localPlayer->getJJ1LevelPlayer()->update(sim);
+
 		return LOST;
 
 	}
