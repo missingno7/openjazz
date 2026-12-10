@@ -141,6 +141,11 @@ int Sim::startLevel (const char* fileName, int pathType) {
 	if (error < 0) return error;
 
 	std::copy(level.map.begin(), level.map.end(), map);
+
+	// Plain backgrounds have no areas without sky
+	if (level.theme == 0)
+		for (uint16_t& tile: map) tile &= 0x7FFF;
+
 	memcpy(blockMask, level.blockMask, sizeof(blockMask));
 	memcpy(events, level.events, sizeof(events));
 	memcpy(heroAnims, level.heroAnims[0], sizeof(heroAnims));
@@ -254,6 +259,7 @@ int Sim::startLevel (const char* fileName, int pathType) {
 	panel.ammo = weapon? ammo[weapon]: 0;
 	panel.icon = weapon;
 	panel.iconRows = Panel::ICON_ROWS;
+	updateEnergyBar();
 
 	if (!macro) showMessage("GET READY");
 
@@ -320,7 +326,7 @@ void Sim::pass (const Controls& controls) {
 	applyWind();
 	moveX();
 	moveY();
-	playerCol = playerX >> 2;
+	playerCol = static_cast<uint16_t>(playerX) >> 2;
 	updateActors();
 	chooseHeroAnim();
 	ridePlatform();
@@ -330,7 +336,7 @@ void Sim::pass (const Controls& controls) {
 
 	frameParity ^= 1;
 	scroll();
-	playerCol = playerX >> 2;
+	playerCol = static_cast<uint16_t>(playerX) >> 2;
 	windowCol = scrollCol >> 3;
 	windowRow = static_cast<uint16_t>(scrollY) >> 5;
 	tick++;
@@ -388,7 +394,7 @@ void Sim::updateTimers () {
 		if (respawnTimer == 0) {
 
 			playerX = checkpointX;
-			playerCol = playerX >> 2;
+			playerCol = static_cast<uint16_t>(playerX) >> 2;
 			playerY = checkpointY;
 			scrollX = checkpointCamX;
 			scrollCol = scrollX >> 2;
@@ -411,7 +417,7 @@ void Sim::updateTimers () {
 			if (warping) {
 
 				playerX = warpX;
-				playerCol = playerX >> 2;
+				playerCol = static_cast<uint16_t>(playerX) >> 2;
 				playerY = warpY;
 				scrollX = playerX - PLAYER_VIEW_X;
 				scrollCol = scrollX >> 2;
@@ -778,8 +784,9 @@ void Sim::startLevelEnd (int camX, int camY) {
 
 	int enemies = level.enemies[std::min<int>(difficulty, HARD)];
 
-	enemyPercent = (enemies > 0)? (enemiesKilled * 100) / enemies: 0;
-	itemPercent = (level.items > 0)? (itemsCollected * 100) / level.items: 0;
+	// The products wrap before division, unsigned for enemies and signed for items.
+	enemyPercent = (enemies > 0)? static_cast<uint16_t>(enemiesKilled * 100) / enemies: 0;
+	itemPercent = (level.items > 0)? static_cast<int16_t>(itemsCollected * 100) / level.items: 0;
 
 	perfectBonus = 0;
 
@@ -891,8 +898,8 @@ void Sim::finishTally () {
 	score += std::max<int>(timeBonus, 0) + std::max<int>(perfectBonus, 0);
 	timeBonus = std::min<int>(timeBonus, 0);
 	perfectBonus = 0;
-	enemyPercentShown = enemyPercent;
-	itemPercentShown = itemPercent;
+	enemyPercentShown = std::max(enemyPercentShown, enemyPercent);
+	itemPercentShown = std::max(itemPercentShown, itemPercent);
 
 	cameraMode = CAMERA_DONE;
 	endLevel(bonusWarp? RESULT_BONUS: RESULT_DONE, 0x28);
@@ -1174,19 +1181,24 @@ void Sim::cheat (Cheat number) {
 
 		case CHEAT_WARP:
 
-			for (int i = 0; i < 1000; i++) {
+			for (int i = 1; i <= 1001; i++) {
 
 				warpX = random(0xFF);
 				warpY = random(0x3C);
 
 				if (eventAt(warpX, warpY) == 1) {
 
-					warpX <<= 5;
-					warpY <<= 5;
-					warping = true;
-					showMessage("ABRACADABRA");
-					flashTimer = 0xF;
-					output->fadeTo(0xF, 0, 0x3F, 0x3F);
+					// The last two attempts stop the search without warping.
+					if (i < 1000) {
+
+						warpX <<= 5;
+						warpY <<= 5;
+						warping = true;
+						showMessage("ABRACADABRA");
+						flashTimer = 0xF;
+						output->fadeTo(0xF, 0, 0x3F, 0x3F);
+
+					}
 
 					break;
 

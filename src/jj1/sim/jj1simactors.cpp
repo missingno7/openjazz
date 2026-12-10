@@ -652,9 +652,9 @@ void Sim::moveBubble (Actor& actor) {
 
 	} else actorUsed[slot(actor)] = false;
 
-	const int x = pixelX + sinMul(8, (tick << 4) + (slot(actor) << 7) + actor.y);
+	const int16_t x = pixelX + sinMul(8, (tick << 4) + (slot(actor) << 7) + actor.y);
 
-	actor.x = x >> 2;
+	actor.x = static_cast<uint16_t>(x) >> 2;
 	drawShift = x & 3;
 
 	if (actor.y < waterLevel) actorUsed[slot(actor)] = false;
@@ -865,6 +865,12 @@ void Sim::moveActor (Actor& actor, int spriteNo, int foot) {
 				spawnState(actor) = 0;
 
 			}
+
+			break;
+
+		case KIND_SLIME_DROP:
+
+			isStepTime(actor);
 
 			break;
 

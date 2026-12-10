@@ -94,6 +94,7 @@ enum Kind {
 	KIND_PACER = 0x0E, ///< Left and right around its origin
 	KIND_VERT_CHASER = 0x0F, ///< Squid: sinks and rises to the player's height
 	KIND_FLY_ACROSS = 0x10, ///< Flies straight, rearms its tile when off screen
+	KIND_SLIME_DROP = 0x14,
 	KIND_SCENERY = 0x15, ///< Destructible tile
 	KIND_STONE_RAIN = 0x16, ///< Falls again and again from a random column, fires downwards
 	KIND_FLIP_TILES = 0x17, ///< Animated foreground tile

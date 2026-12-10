@@ -195,7 +195,7 @@ void Sim::probeSurroundings () {
 		if (tube && (windX == 0)) {
 
 			playerX = (playerX + 16) & ~31;
-			playerCol = playerX >> 2;
+			playerCol = static_cast<uint16_t>(playerX) >> 2;
 
 		}
 
@@ -535,7 +535,7 @@ void Sim::handleWeapons () {
 
 	if (fired > WEAPON_SPECIAL) {
 
-		if (fired == WEAPON_TNT) detonate();
+		if (fired != WEAPON_UNUSED) detonate();
 		chooseAvailableWeapon();
 
 	} else {
@@ -626,11 +626,10 @@ void Sim::applyWind () {
  */
 void Sim::moveX () {
 
-	if ((speedX < 0) && (playerX <= 0)) speedX = 0;
-
 	if (speedX == 0) return;
 
 	const bool right = (speedX > 0);
+	if (!right && (playerX <= 0)) speedX = 0;
 	const int side = (playerX >> 2) + (right? 8: 0);
 
 	if (!cellFree(side, playerY + 6) && !cellFree(side, playerY + 18)) {
@@ -668,7 +667,7 @@ void Sim::moveX () {
 
 	}
 
-	playerX = std::max(0, std::min<int>(playerX, MAX_X));
+	playerX = right? std::min<int>(playerX, MAX_X): std::max<int>(playerX, 0);
 
 }
 
@@ -912,7 +911,7 @@ void Sim::ridePlatform () {
 		if (cellFree(playerCol + side, playerY + 8) && cellFree(playerCol + side, playerY + 18)) {
 
 			playerX += (platformDX > 0)? 1: -1;
-			playerCol = playerX >> 2;
+			playerCol = static_cast<uint16_t>(playerX) >> 2;
 
 		}
 
@@ -978,6 +977,37 @@ void Sim::updateHero () {
 
 	}
 
+	if ((level.world == 0x21) && underWater() && ((tick & 0x3F) == 0)) {
+
+		const int number = std::find(actorUsed, actorUsed + ACTORS, false) - actorUsed;
+
+		if (number < ACTORS) {
+
+			const int col = playerCol - (sinMul(8, (tick << 4) + (number << 7) + playerY - 30) / 4);
+
+			if (idleTimer > level.idleLimit) {
+
+				idleTimer = 0;
+
+				if (random(10) == 0) {
+
+					for (int i = 0; i < 16; i++) {
+
+						const int x = col + 2 + random(2);
+						const int y = playerY - 20 + random(10);
+
+						spawnActor(0x12, x, y, speedX);
+
+					}
+
+				}
+
+			} else spawnActor(0x12, col + (facingRight? 8: 0), playerY - 30, speedX);
+
+		}
+
+	}
+
 	if (deathTimer > 0) {
 
 		if (knockedBack) {
@@ -1006,8 +1036,8 @@ void Sim::updateHero () {
 			// Afterimage, half way to an earlier position
 
 			const Position& past = heroTrail[(heroTrailPos - 2) & 7];
-			const int pastX = playerX + past.x;
-			const int pastY = (drawY + past.y) >> 1;
+			const uint16_t pastX = playerX + past.x;
+			const int pastY = static_cast<uint16_t>(drawY + past.y) >> 1;
 
 			queueAnim(heroAnim, pastX >> 3, pastY, playerFrame, pastX & 3, attr);
 			if (board) queueAnim(board, pastX >> 3, pastY + 29, tick & 0xFF, pastX & 3, attr);
@@ -1018,7 +1048,7 @@ void Sim::updateHero () {
 
 		}
 
-		queueAnim(heroAnim, x >> 2, drawY, playerFrame, x & 3, attr);
+		queueAnim(heroAnim, static_cast<uint16_t>(x) >> 2, drawY, playerFrame, x & 3, attr);
 
 	}
 
@@ -1511,7 +1541,8 @@ void Sim::collect (const Actor& actor) {
 
 			if (birdState == 0) {
 
-				const int x = actor.x * 4;
+				const int16_t x = actor.x * 4;
+				const int16_t dx = playerX - x, dy = playerY - actor.y;
 
 				birdState = BIRD_PRESENT;
 				birdTrailPos = TRAIL - 1;
@@ -1520,8 +1551,8 @@ void Sim::collect (const Actor& actor) {
 
 				for (int i = 0; i < TRAIL; i++) {
 
-					birdTrail[i].x = x + ((i * (playerX - x)) / 64);
-					birdTrail[i].y = actor.y + ((i * (playerY - actor.y)) / 64);
+					birdTrail[i].x = x + (static_cast<int16_t>(i * dx) / 64);
+					birdTrail[i].y = actor.y + (static_cast<int16_t>(i * dy) / 64);
 
 				}
 
@@ -1649,6 +1680,7 @@ void Sim::updateSparkles () {
 
 			sparkle.life--;
 			sparkle.phase++;
+			if (drawQueue.size() >= 0x7F) break;
 
 			const int spriteNo = firstSprite + (sparkle.life >> 2);
 			const SpriteFrame& sprite = level.sprites[spriteNo];
@@ -1666,6 +1698,7 @@ void Sim::updateSparkles () {
 	memset(sparkles, 0, sizeof(sparkles));
 
 	if (shieldHits > 0) singleShield = false;
+	if (shieldHits > 4) shieldHits = 4;
 
 	if (!singleShield && (shieldHits <= 0)) return;
 
@@ -1683,7 +1716,7 @@ void Sim::updateSparkles () {
 		const int angle = orbitPhase + angles[count - 1][i];
 		const int x = circle(angle + 0x20) + playerX;
 
-		queueAnim(anim, x >> 2, circle(angle) + playerY, tick >> 2, x & 3, 0);
+		queueAnim(anim, static_cast<uint16_t>(x) >> 2, circle(angle) + playerY, tick >> 2, x & 3, 0);
 
 	}
 

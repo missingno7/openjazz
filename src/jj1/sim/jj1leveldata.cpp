@@ -399,10 +399,6 @@ int LevelData::load (const char* fileName, int pathType, int difficulty) {
 		tileSet = loadName(file, 6);
 		if (tileSet == "9.999") tileSet = "999"; // The world's own
 
-		// Plain backgrounds have no areas without sky
-		if (theme == 0)
-			for (uint16_t& tile: map) tile &= 0x7FFF;
-
 		prepareAnims();
 		loadSprites();
 		prepareEvents(difficulty);
