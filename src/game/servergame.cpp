@@ -381,7 +381,7 @@ int ServerGame::step (unsigned int ticks) {
 					// Send data
 					sendBuffer[0] = MTL_G_PROPS;
 					sendBuffer[1] = MT_G_PROPS;
-					sendBuffer[2] = 1; // Server version
+					sendBuffer[2] = 2; // Server version
 					sendBuffer[3] = mode->getMode();
 					sendBuffer[4] = +difficulty;
 					sendBuffer[5] = MAX_PLAYERS;

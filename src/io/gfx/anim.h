@@ -68,7 +68,7 @@ class Anim {
 		fixed getOffset             ();
 		fixed getXOffset            ();
 		fixed getYOffset            ();
-		void  draw                  (fixed x, fixed y, int accessories = 7);
+		void  draw                  (fixed x, fixed y);
 		void  drawScaled            (fixed x, fixed y, fixed scale);
 		void  setPalette            (SDL_Color *palette, int start, int amount);
 		void  flashPalette          (int index);

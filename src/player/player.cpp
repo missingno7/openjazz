@@ -186,7 +186,7 @@ void Player::createLevelPlayer (LevelType levelType, Anim** anims,
 
 		case LT_JJ1:
 
-			levelPlayer = new JJ1LevelPlayer(this, anims, x, y, flockSize);
+			levelPlayer = new JJ1LevelPlayer(this);
 
 			break;
 

@@ -34,54 +34,54 @@
  */
 
 
-#include "jj1bullet.h"
-#include "event/jj1event.h"
 #include "jj1level.h"
 #include "jj1levelplayer.h"
+#include "jj1levelview.h"
 #include "jj1/jj1episodeutils.h"
 #include "jj1/save/jj1save.h"
 
+#include "debug.h"
 #include "game/game.h"
 #include "game/gamemode.h"
 #include "io/controls.h"
 #include "io/file.h"
 #include "io/gfx/font.h"
-#include "io/gfx/paletteeffects.h"
-#include "io/gfx/sprite.h"
 #include "io/gfx/video.h"
-#include "io/sound.h"
 #include "io/log.h"
+#include "io/network.h"
+#include "io/sound.h"
+#include "loop.h"
+#include "player/player.h"
+#include "setup.h"
 #include "util.h"
 
-#include <string.h>
+#include <cctype>
+#include <cstring>
+#include <string>
+
+
+namespace {
+
+constexpr int START_FADE = 0x1F; ///< Passes
+
+/// Words which, typed while the level is paused, have an effect. The order is that of jj1::Cheat.
+const char* const cheats[] = {"GUNHED", "BOUF", "SABLE", "CSTRIKE", "DARCY", "DOOM", "KEN", "HOOKER", "MARK", "BAD",
+	"LAMER", "HOCUS", "CHECK", "ARJAN", "GREETZ", "TIM"};
+
+} // namespace
 
 
 /**
- * Base constructor for JJ1DemoLevel sub-class.
+ * Base constructor, for levels outside of the game.
  *
  * @param owner The current game
+ * @param newSim The simulation to use
  */
-JJ1Level::JJ1Level (Game* owner) : Level(owner) {
-	tileSet = panel = nullptr;
-#if OJ_DEBUG
-	maskedTileset = nullptr;
-#endif
-	for (int i = 0; i < 6; i++)
-		panelAmmo[i] = nullptr;
-	for (int i = 0; i < 2; i++)
-		panelBG[i] = nullptr;
-	events = nullptr;
-	bullets = nullptr;
-	sceneFile = nullptr;
-	spriteSet = nullptr;
-	sky = false;
-	skyOrb = 0;
-	levelNum = worldNum = nextLevelNum = nextWorldNum = 0;
-	enemies = 0;
-	waterLevel = waterLevelTarget = waterLevelSpeed = 0;
-	energyBar = ammoType = ammoOffset = 0;
-	font = nullptr;
-	musicFile = nullptr;
+JJ1Level::JJ1Level (Game* owner, std::unique_ptr<jj1::Sim> newSim) :
+	Level(owner), ownSim(std::move(newSim)), sim(*ownSim) {
+
+	sim.setOutput(this);
+
 }
 
 
@@ -90,31 +90,28 @@ JJ1Level::JJ1Level (Game* owner) : Level(owner) {
  *
  * @param owner The current game
  * @param fileName Name of the file containing the level data.
- * @param checkpoint Whether or not the player(s) will start at a checkpoint
  * @param multi Whether or not the level will be multi-player
  */
-JJ1Level::JJ1Level (Game* owner, char* fileName, bool checkpoint, bool multi) :
-	Level (owner) {
+JJ1Level::JJ1Level (Game* owner, const char* fileName, bool multi) : Level(owner), sim(owner->getSim()) {
 
-	// Load level data
-	int ret = load(fileName, checkpoint);
-	if (ret < 0) throw ret;
+	sim.setOutput(this);
 
 	multiplayer = multi;
+	sim.difficulty = +owner->getDifficulty();
 
-}
+	int ret = load(fileName);
 
+	if (ret < 0) {
 
-/**
- * Delete HUD graphical data.
- */
-void JJ1Level::deletePanel () {
+		sim.setOutput(nullptr);
 
-	video.destroySurface(panel);
-	for (int i = 0; i < 6; i++)
-		video.destroySurface(panelAmmo[i]);
-	for (int i = 0; i < 2; i++)
-		video.destroySurface(panelBG[i]);
+		throw ret;
+
+	}
+
+	createLevelPlayers(LT_JJ1, nullptr, nullptr, false, sim.level.startX / 8, sim.level.startY / 32);
+
+	if (multiplayer) sharedMap.assign(sim.map, sim.map + (jj1::MAP_COLS * jj1::MAP_ROWS));
 
 }
 
@@ -124,31 +121,7 @@ void JJ1Level::deletePanel () {
  */
 JJ1Level::~JJ1Level () {
 
-	// Free events
-	if (events) delete events;
-
-	// Free bullets
-	if (bullets) delete bullets;
-
-	for (int i = 0; i < PATHS; i++) {
-
-		delete[] path[i].x;
-		delete[] path[i].y;
-
-	}
-
-	delete[] sceneFile;
-	delete[] musicFile;
-
-	delete[] spriteSet;
-
-	video.destroySurface(tileSet);
-#if OJ_DEBUG
-	video.destroySurface(maskedTileset);
-#endif
-	deletePanel();
-
-	delete font;
+	sim.setOutput(nullptr);
 
 	resampleSounds();
 
@@ -158,543 +131,168 @@ JJ1Level::~JJ1Level () {
 
 
 /**
- * Determine whether or not the given point is solid when travelling upwards.
+ * Load a level.
  *
- * @param x X-coordinate
- * @param y Y-coordinate
- *
- * @return Solidity
- */
-bool JJ1Level::checkMaskUp (fixed x, fixed y) {
-
-	GridElement *ge;
-
-	// Anything off the edge of the map is solid
-	if ((x < 0) || (y < 0) || (x >= TTOF(LW)) || (y >= TTOF(LH)))
-		return true;
-
-	ge = grid[FTOT(y)] + FTOT(x);
-
-	// JJ1Event 122 is one-way
-	if (ge->event == 122) return false;
-
-	// Check the mask in the tile in question
-	return mask[ge->tile][((y >> 9) & 56) + ((x >> 12) & 7)];
-
-}
-
-
-/**
- * Determine whether or not the given point is solid when travelling downwards.
- *
- * @param x X-coordinate
- * @param y Y-coordinate
- *
- * @return Solidity
- */
-bool JJ1Level::checkMaskDown (fixed x, fixed y) {
-
-	// Anything off the edge of the map is solid
-	if ((x < 0) || (y < 0) || (x >= TTOF(LW)) || (y >= TTOF(LH)))
-		return true;
-
-	// Check the mask in the tile in question
-	return mask[grid[FTOT(y)][FTOT(x)].tile][((y >> 9) & 56) + ((x >> 12) & 7)];
-
-}
-
-
-/**
- * Determine whether or not the given point should cause damage to the player.
- *
- * @param x X-coordinate
- * @param y Y-coordinate
- *
- * @return Painful solidity
- */
-bool JJ1Level::checkSpikes (fixed x, fixed y) {
-
-	GridElement *ge;
-
-	// Anything off the edge of the map is not spikes
-	// Ignore the bottom, as it is deadly anyway
-	if ((x < 0) || (y < 0) || (x > TTOF(LW))) return false;
-
-	ge = grid[FTOT(y)] + FTOT(x);
-
-	// JJ1Event 126 is spikes
-	if (ge->event != 126) return false;
-
-	// Check the mask in the tile in question
-	return mask[ge->tile][((y >> 9) & 56) + ((x >> 12) & 7)];
-
-}
-
-
-/**
- * Determine the level's world number.
- *
- * @return World number
- */
-int JJ1Level::getWorld() {
-
-	return worldNum;
-
-}
-
-
-/**
- * Set which level will come next.
- *
- * @param nextLevel Next level's number
- * @param nextWorld Next level's world number
- */
-void JJ1Level::setNext (int nextLevel, int nextWorld) {
-
-	nextLevelNum = nextLevel;
-	nextWorldNum = nextWorld;
-
-	if(nextLevelNum == 99 || nextWorldNum == 99) {
-		LOG_MAX("No next level available, episode/game will end");
-	} else {
-		LOG_MAX("Next level is LEVEL%d.%03d", nextLevelNum, nextWorldNum);
-	}
-
-	if (multiplayer) {
-
-		unsigned char buffer[MTL_L_PROP];
-		buffer[0] = MTL_L_PROP;
-		buffer[1] = MT_L_PROP;
-		buffer[2] = 0; // set next level
-		buffer[3] = nextLevel;
-		buffer[4] = nextWorld;
-
-		game->send(buffer);
-
-	}
-
-}
-
-
-/**
- * Set the tile at the given location.
- *
- * @param gridX X-coordinate of the tile
- * @param gridY Y-coordinate of the tile
- * @param tile The new tile
- */
-void JJ1Level::setTile (unsigned char gridX, unsigned char gridY, unsigned char tile) {
-
-	grid[gridY][gridX].tile = tile;
-
-	if (multiplayer) {
-
-		unsigned char buffer[MTL_L_GRID];
-		buffer[0] = MTL_L_GRID;
-		buffer[1] = MT_L_GRID;
-		buffer[2] = gridX;
-		buffer[3] = gridY;
-		buffer[4] = 0; // tile variable
-		buffer[5] = tile;
-
-		game->send(buffer);
-
-	}
-
-}
-
-
-difficultyType JJ1Level::getDifficulty () {
-	return game->getDifficulty();
-}
-
-
-/**
- * Get the active events.
- *
- * @return The first active event
- */
-JJ1Event* JJ1Level::getEvents () {
-
-	return events;
-
-}
-
-
-/**
- * Get the event data for the event from the given tile.
- *
- * @param gridX X-coordinate of the tile
- * @param gridY Y-coordinate of the tile
- *
- * @return JJ1Event data
- */
-JJ1EventType* JJ1Level::getEvent (unsigned char gridX, unsigned char gridY) {
-
-	int event = grid[gridY][gridX].event;
-
-	if (event) return eventSet + event;
-
-	return nullptr;
-
-}
-
-
-/**
- * Get the hits incurred by the event from the given tile.
- *
- * @param gridX X-coordinate of the tile
- * @param gridY Y-coordinate of the tile
- *
- * @return Number of hits
- */
-unsigned char JJ1Level::getEventHits (unsigned char gridX, unsigned char gridY) {
-
-	return grid[gridY][gridX].hits;
-
-}
-
-
-/**
- * Get the set time for the event from the given tile.
- *
- * @param gridX X-coordinate of the tile
- * @param gridY Y-coordinate of the tile
- *
- * @return Time
- */
-unsigned int JJ1Level::getEventTime (unsigned char gridX, unsigned char gridY) {
-
-	return grid[gridY][gridX].time;
-
-}
-
-
-/**
- * Remove the event from the given tile.
- *
- * @param gridX X-coordinate of the tile
- * @param gridY Y-coordinate of the tile
- */
-void JJ1Level::clearEvent (unsigned char gridX, unsigned char gridY) {
-
-	// Ignore if the event has been un-destroyed
-	if (!grid[gridY][gridX].hits &&
-		eventSet[grid[gridY][gridX].event].strength) return;
-
-	grid[gridY][gridX].event = 0;
-
-	if (multiplayer) {
-
-		unsigned char buffer[MTL_L_GRID];
-		buffer[0] = MTL_L_GRID;
-		buffer[1] = MT_L_GRID;
-		buffer[2] = gridX;
-		buffer[3] = gridY;
-		buffer[4] = 2; // event variable
-		buffer[5] = 0;
-
-		game->send(buffer);
-
-	}
-
-}
-
-
-/**
- * Register hit(s) on the event for the given tile.
- *
- * @param gridX X-coordinate of the tile
- * @param gridY Y-coordinate of the tile
- * @param hits The number of hits to attempt to inflict on the event
- * @param source The player that inflicted the hit(s)
- * @param time Time
- *
- * @return The remaining number of hits until the event is destroyed
- */
-int JJ1Level::hitEvent (unsigned char gridX, unsigned char gridY, int hits, JJ1LevelPlayer* source, unsigned int time) {
-
-	GridElement *ge = grid[gridY] + gridX;
-	int hitsToKill = eventSet[ge->event].strength;
-
-	// If the event cannot be hit, return negative
-	if (!hitsToKill || (ge->hits == 255)) return -1;
-
-	// In turbo difficulty, enemy events generally take one more hit
-	if (getDifficulty() == difficultyType::Turbo && eventSet[ge->event].modifier == 0)
-		hitsToKill++;
-
-	// If the event has already been destroyed, do nothing
-	if (ge->hits >= hitsToKill) return 0;
-
-	// Check if the event has been killed
-	if (ge->hits + hits >= hitsToKill) {
-
-		// Notify the player that shot the bullet
-		// If this returns false, ignore the hit
-		if (!source->takeEvent(eventSet + ge->event, gridX, gridY, ticks)) {
-
-			return hitsToKill - ge->hits;
-
-		}
-
-		ge->hits = (hits == 255)? 255: hitsToKill;
-		ge->time = time;
-
-	} else {
-
-		ge->hits += hits;
-
-	}
-
-	if (multiplayer) {
-
-		unsigned char buffer[MTL_L_GRID];
-		buffer[0] = MTL_L_GRID;
-		buffer[1] = MT_L_GRID;
-		buffer[2] = gridX;
-		buffer[3] = gridY;
-		buffer[4] = 3; // hits variable
-		buffer[5] = ge->hits;
-
-		game->send(buffer);
-
-	}
-
-	return hitsToKill - ge->hits;
-
-}
-
-
-/**
- * Set the time of the event from the given tile.
- *
- * @param gridX X-coordinate of the tile
- * @param gridY Y-coordinate of the tile
- * @param time Time
- */
-void JJ1Level::setEventTime (unsigned char gridX, unsigned char gridY, unsigned int time) {
-
-	grid[gridY][gridX].time = time;
-
-}
-
-
-/**
- * Get a sprite.
- *
- * @param sprite Sprite number
- *
- * @return Sprite
- */
-Sprite* JJ1Level::getSprite (unsigned char sprite) {
-
-	return spriteSet + sprite;
-
-}
-
-
-/**
- * Get an animation.
- *
- * @param anim Animation number
- *
- * @return Animation
- */
-Anim* JJ1Level::getAnim (unsigned char anim) {
-
-	return animSet + anim;
-
-}
-
-
-/**
- * Get a "miscellaneous" animation.
- *
- * @param anim Animation number
- *
- * @return Animation
- */
-Anim* JJ1Level::getMiscAnim (unsigned char anim) {
-
-	return animSet + miscAnims[anim];
-
-}
-
-
-/**
- * Get a player animation.
- *
- * @param anim Animation number
- *
- * @return Animation
- */
-Anim* JJ1Level::getPlayerAnim (unsigned char anim) {
-
-	return animSet + playerAnims[anim];
-
-}
-
-/**
- * Get a level animation.
- *
- * @param anim Animation number
- *
- * @return Animation
- */
-Anim* JJ1Level::getLevelAnim (unsigned char anim) {
-
-	return animSet + levelAnims[anim];
-
-}
-
-/**
- * Get a level sound.
- *
- * @param sound Sound number
- *
- * @return Sound
- */
-SE::Type JJ1Level::getLevelSound (unsigned char sound) {
-
-	return static_cast<SE::Type>(levelSounds[sound]);
-
-}
-
-
-/**
- * Set the water level.
- *
- * @param gridY New water level y-coordinate
- */
-void JJ1Level::setWaterLevel (unsigned char gridY) {
-
-	waterLevelTarget = TTOF(gridY) + F2;
-
-	if (multiplayer) {
-
-		unsigned char buffer[MTL_L_PROP];
-		buffer[0] = MTL_L_PROP;
-		buffer[1] = MT_L_PROP;
-		buffer[2] = 1; // set water level
-		buffer[3] = gridY;
-		buffer[4] = 0; // Doesn't really matter
-
-		game->send(buffer);
-
-	}
-
-}
-
-
-/**
- * Determine the water level.
- *
- * @return The y-coordinate of the water level
- */
-fixed JJ1Level::getWaterLevel () {
-
-	return waterLevel;
-
-}
-
-
-/**
- * Create new bullet(s) (or event(s), if applicable)
- *
- * @param sourcePlayer The player that fired the bullet (if any)
- * @param gridX The grid X-coordinate of the origin of the event that fired the bullet (if any)
- * @param gridY The grid Y-coordinate of the origin of the event that fired the bullet (if any)
- * @param startX The initial X-coordinate of the bullet
- * @param startY The initial Y-coordinate of the bullet
- * @param bullet Type
- * @param facing The direction of the bullet
- * @param time Time
- */
-void JJ1Level::createBullet (JJ1LevelPlayer* sourcePlayer, unsigned char gridX, unsigned char gridY, fixed startX, fixed startY, unsigned char bullet, bool facing, unsigned int time) {
-
-	signed char* set;
-	int direction;
-
-	set = bulletSet[bullet];
-
-	direction = facing? 1: 0;
-
-	if (set[B_GRAVITY | direction] == 4) {
-
-		events = new JJ1StandardEvent(eventSet + set[B_SPRITE | direction], gridX, gridY, startX, startY + F32);
-
-	} else if (set[B_SPRITE | direction] != 0) {
-
-		// Create new bullet
-		level->bullets = new JJ1Bullet(level->bullets,
-			sourcePlayer,
-			startX,
-			startY,
-			set,
-			direction,
-			time);
-
-		if (set[B_XSPEED | direction | 2] != 0) {
-
-			// Create the other bullet
-			level->bullets = new JJ1Bullet(level->bullets,
-				sourcePlayer,
-				startX,
-				startY,
-				set,
-				direction | 2,
-				time);
-
-		}
-
-		// FIXME: rewrite "set"
-		auto se = static_cast<SE::Type>(set[B_STARTSOUND]);
-		playSound(se);
-
-	}
-
-}
-
-
-/**
- * Start a flash palette effect.
- *
- * @param red Red component of flash colour
- * @param green Green component of flash colour
- * @param blue Blue component of flash colour
- * @param duration Duration of the flash effect
- */
-void JJ1Level::flash (unsigned char red, unsigned char green, unsigned char blue, int duration) {
-
-	paletteEffects = new FlashPaletteEffect(red, green, blue, duration, paletteEffects);
-
-}
-
-
-/**
- * Play the bonus level.
+ * @param fileName Name of the file containing the level data
  *
  * @return Error code
  */
-int JJ1Level::playBonus () {
+int JJ1Level::load (const char* fileName) {
 
-	char *bonusFile;
-	int ret;
+	try {
 
-	if (!localPlayer->getJJ1LevelPlayer()->hasGem()) return E_NONE;
+		font = std::make_unique<Font>(false);
 
-	delete paletteEffects;
-	paletteEffects = nullptr;
+		showTitle(fileName);
 
-	bonusFile = createFileName("BONUSMAP", worldToEpisode(worldNum));
+		if (::loop(NORMAL_LOOP) == E_QUIT) return E_QUIT;
 
-	// If the gem has been collected, play the bonus level
-	ret = game->playLevel(bonusFile);
+		int ret = sim.startLevel(fileName, strcmp(fileName, LEVEL_FILE)? PATH_TYPE_GAME: PATH_TYPE_TEMP);
 
-	delete[] bonusFile;
+		if (ret < 0) return ret;
 
-	return ret;
+		view = std::make_unique<JJ1LevelView>(sim);
+
+	} catch (int e) {
+
+		return e;
+
+	}
+
+	for (int i = 0; i < 32; i++) resampleSound(i, sim.level.sounds[i].c_str(), sim.level.soundRates[i]);
+
+	return E_NONE;
+
+}
+
+
+/**
+ * Show which level is being loaded.
+ *
+ * @param fileName Name of the file containing the level data
+ */
+void JJ1Level::showTitle (const char* fileName) {
+
+	static const char* const numbers[] = {"ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN"};
+
+	std::string title;
+
+	if (!strcmp(fileName, LEVEL_FILE)) {
+
+		title = "DOWNLOADED LEVEL";
+
+	} else {
+
+		const char* extension = fileName + strlen(fileName) - 3;
+		const int number = fileName[5] - '0';
+		const int world = atoi(extension);
+
+		title = "CUSTOM";
+
+		std::unique_ptr<char[]> planetFileName(createFileName("PLANET", extension));
+
+		try {
+
+			File file(planetFileName.get(), PATH_TYPE_GAME);
+
+			file.seek(2, true);
+
+			std::unique_ptr<char[]> name(file.loadTerminatedString());
+
+			title = name.get();
+
+		} catch (int e) {
+
+			// The level is not one of the game's
+
+		}
+
+		for (char& c: title) c = toupper(c);
+
+		// The levels of Holiday Hare are in worlds of their own
+
+		if (world == 50) title = (number == 0)? title + " LEVEL ONE": "SECRET LEVEL";
+		else if (world == 51) title += " LEVEL TWO";
+		else if (world == 52) title += " LEVEL THREE";
+		else if (title.compare(0, 4, "BOSS") == 0) title = "BOSS LEVEL";
+		else {
+
+			title += " LEVEL ";
+			if ((number >= 0) && (number < 7)) title += numbers[number];
+
+		}
+
+	}
+
+	video.setPalette(menuPalette);
+	video.clearScreen(0);
+	fontmn2->showStringCentered(("LOADING " + title).c_str());
+
+	std::unique_ptr<char[]> windowTitle(createString(title.c_str()));
+	camelcaseString(windowTitle.get());
+	video.setTitle(windowTitle.get());
+
+}
+
+
+// What the simulation wants to be heard and seen
+
+void JJ1Level::playSound (int sound) {
+
+	::playSound(static_cast<SE::Type>(sound));
+
+}
+
+
+void JJ1Level::playSound (int sound, int column) {
+
+	(void)column;
+
+	::playSound(static_cast<SE::Type>(sound));
+
+}
+
+
+void JJ1Level::setFastMusic (bool fast) {
+
+	setMusicTempo(fast? MusicTempo::FAST: MusicTempo::NORMAL);
+
+}
+
+
+void JJ1Level::fadeTo (int fadeSteps, int red, int green, int blue) {
+
+	view->fadeTo(fadeSteps, red, green, blue);
+
+}
+
+
+void JJ1Level::fadeIn (int fadeSteps) {
+
+	view->fadeIn(fadeSteps);
+
+}
+
+
+void JJ1Level::fadeBright (int fadeSteps) {
+
+	view->fadeBright(fadeSteps);
+
+}
+
+
+/**
+ * Save the game.
+ *
+ * @param slot Where to save
+ *
+ * @return Success
+ */
+bool JJ1Level::handleSave (int slot) {
+
+	JJ1Save save(setup.characterName, sim.level.world, sim.level.number, game->getDifficulty());
+
+	return save.save(slot);
 
 }
 
@@ -708,43 +306,370 @@ void JJ1Level::receive (unsigned char* buffer) {
 
 	switch (buffer[1]) {
 
-		case MT_L_PROP:
+		case MT_L_GRID:
 
-			if (buffer[2] == 0) {
+			{
 
-				nextLevelNum = buffer[3];
-				nextWorldNum = buffer[4];
+				const int index = (buffer[2] * jj1::MAP_ROWS) + (buffer[3] % jj1::MAP_ROWS);
+				uint16_t tile = sim.map[index];
 
-			} else if (buffer[2] == 1) {
+				if (buffer[4] == 0) tile = (tile & 0xFF00) | buffer[5];
+				else if (buffer[4] == 2) tile = (tile & 0x80FF) | ((buffer[5] & 0x7F) << 8);
 
-				waterLevelTarget = TTOF(buffer[3]);
-
-			} else if (buffer[2] == 2) {
-
-				if (stage == LS_NORMAL)
-					endTime += buffer[3] * 1000;
+				sim.setTile(index, tile);
+				if (!sharedMap.empty()) sharedMap[index] = tile;
 
 			}
 
 			break;
 
-		case MT_L_GRID:
-
-			if (buffer[4] == 0) grid[buffer[3]][buffer[2]].tile = buffer[5];
-			else if (buffer[4] == 2)
-				grid[buffer[3]][buffer[2]].event = buffer[5];
-			else if (buffer[4] == 3)
-				grid[buffer[3]][buffer[2]].hits = buffer[5];
-
-			break;
-
 		case MT_L_STAGE:
 
-			stage = LevelStage(buffer[2]);
+			stage = static_cast<LevelStage>(buffer[2]);
+			if (stage == LS_END) sim.finishLevel();
 
 			break;
 
 	}
+
+}
+
+
+/**
+ * Exchange what has happened in this pass with other players.
+ */
+void JJ1Level::passMultiplayer () {
+
+	sim.lives = 3;
+
+	localPlayer->getJJ1LevelPlayer()->update(sim);
+
+	// Other players and their shots
+
+	for (int i = 0; i < nPlayers; i++) {
+
+		if (players + i == localPlayer) continue;
+
+		const bool harmless = (game->getMode()->getMode() == M_COOP) || (game->getMode()->getMode() == M_RACE) ||
+			(players[i].getTeam() == localPlayer->getTeam());
+
+		const bool wasAlive = (sim.deathTimer == 0) && (sim.energy > 0);
+
+		players[i].getJJ1LevelPlayer()->pass(sim, harmless);
+
+		if (wasAlive && (sim.energy <= 0)) localPlayer->kill(players + i);
+
+	}
+
+	// Changes of the map
+
+	for (int i = 0; i < static_cast<int>(sharedMap.size()); i++) {
+
+		const uint16_t changed = sharedMap[i] ^ sim.map[i];
+
+		// Private copies of blocks are not for other players
+
+		if (!changed || ((sim.map[i] & 0xFF) >= jj1::SAVED_BLOCKS) || ((sharedMap[i] & 0xFF) >= jj1::SAVED_BLOCKS)) continue;
+
+		unsigned char buffer[MTL_L_GRID] = {MTL_L_GRID, MT_L_GRID};
+
+		buffer[2] = i / jj1::MAP_ROWS;
+		buffer[3] = i % jj1::MAP_ROWS;
+
+		if (changed & 0xFF) {
+
+			buffer[4] = 0; // Tile
+			buffer[5] = sim.map[i] & 0xFF;
+			game->send(buffer);
+
+		}
+
+		if (changed & 0x7F00) {
+
+			buffer[4] = 2; // Event
+			buffer[5] = (sim.map[i] >> 8) & 0x7F;
+			game->send(buffer);
+
+		}
+
+		sharedMap[i] = sim.map[i];
+
+	}
+
+	// The end of the level
+
+	if ((sim.cameraMode != jj1::CAMERA_FOLLOW) && (stage != LS_END)) {
+
+		if (localPlayer->endOfLevel(sim.playerX >> 5, sim.playerY >> 5)) setStage(LS_END);
+		else sim.restartLevel();
+
+	}
+
+}
+
+
+/**
+ * Determine how many passes are due.
+ *
+ * @return Number of passes
+ */
+int JJ1Level::getPasses () const {
+
+	if (paused) return 0;
+
+	const double rate = jj1::PASS_RATE / (setup.slowMotion? 2000.0: 1000.0);
+
+	return static_cast<int>(ticks * rate) - static_cast<int>(steps);
+
+}
+
+
+/**
+ * Get the player's input.
+ *
+ * @return Input for one pass
+ */
+jj1::Controls JJ1Level::getControls () {
+
+	jj1::Controls input;
+
+	input.up = controls.getState(C_UP);
+	input.down = controls.getState(C_DOWN);
+	input.left = controls.getState(C_LEFT);
+	input.right = controls.getState(C_RIGHT);
+	input.fire = controls.getState(C_FIRE);
+	input.jump = controls.getState(C_JUMP) || controls.getState(C_SWIM);
+	input.swapWeapon = controls.release(C_CHANGE);
+
+	for (int i = 0; i < 5; i++)
+		if (controls.release(C_BLASTER + i)) input.weaponKey = i + 1;
+
+	return input;
+
+}
+
+
+#if OJ_DEBUG
+
+/**
+ * Apply cheats from the debug menu.
+ */
+void JJ1Level::applyDebugCheats () {
+
+	static const struct { int flag; jj1::Cheat cheat; } single[] = {
+		{DC_AIRBOARD, jj1::CHEAT_BOARD}, {DC_BIRD, jj1::CHEAT_BIRD}, {DC_LEVELSKIP, jj1::CHEAT_SKIP_LEVEL},
+		{DC_BONUS, jj1::CHEAT_BONUS}, {DC_KILL, jj1::CHEAT_DIE}};
+
+	for (const auto& entry: single) {
+
+		if (debug::cheatFlags & entry.flag) sim.cheat(entry.cheat);
+		debug::cheatFlags &= ~entry.flag;
+
+	}
+
+	if (debug::cheatFlags & DC_INVINCIBLE) sim.energy = sim.maxEnergy;
+	if (debug::cheatFlags & DC_RUNNING) sim.speedBoost = jj1::SPEED_FOREVER;
+
+	if (debug::cheatFlags & DC_AMMO)
+		for (int i = jj1::WEAPON_TOASTER; i <= jj1::WEAPON_TNT; i++) sim.ammo[i] = 99;
+
+}
+
+#endif
+
+
+/**
+ * Wait, and let the player type cheats.
+ *
+ * @return Error code
+ */
+int JJ1Level::askCheat () {
+
+	std::string word;
+	bool armed = false;
+
+	pauseMusic(true);
+
+	int ret = E_NONE;
+
+	while (true) {
+
+		const int key = ::loop(TYPING_LOOP);
+
+		if (key == E_QUIT) {
+
+			ret = E_QUIT;
+
+			break;
+
+		}
+
+		const bool leave = controls.release(C_PAUSE) | controls.release(C_ESCAPE) | controls.release(C_ENTER);
+
+		if (key > 0) {
+
+			// Typing has to be announced by the backspace key
+
+			if (key == SDLK_BACKSPACE) armed = true;
+			else if (!armed || (key == SDLK_ESCAPE) || (key == SDLK_RETURN) || (key == SDLK_SPACE)) break;
+			else if ((key >= 'a') && (key <= 'z')) word += static_cast<char>(toupper(key));
+
+			if (word.length() > 10) break;
+
+			int number = 0;
+
+			while ((number < 16) && (word != cheats[number])) number++;
+
+			if (number < 16) {
+
+				sim.cheat(static_cast<jj1::Cheat>(number));
+
+				break;
+
+			}
+
+		} else if (leave) break;
+
+		view->draw();
+		font->showString("pause", (canvasW >> 1) - (font->getStringWidth("pause") >> 1), 30);
+
+	}
+
+	// What has been typed is not meant for the game
+
+	for (int i = 0; i < CONTROLS; i++) controls.release(i);
+
+	pauseMusic(false);
+
+	tickOffset = globalTicks - ticks;
+
+	return ret;
+
+}
+
+
+/**
+ * Begin to play.
+ */
+void JJ1Level::start () {
+
+	ticks = prevTicks = steps = 0;
+	tickOffset = globalTicks;
+
+	playMusic(sim.level.music.c_str());
+
+	view->fadeTo(1, 0, 0, 0);
+	view->pass();
+	view->fadeIn(START_FADE);
+
+}
+
+
+/**
+ * Advance by one pass.
+ *
+ * @param input The player's input
+ */
+void JJ1Level::pass (const jj1::Controls& input) {
+
+	sim.pass(input);
+
+	if (multiplayer) passMultiplayer();
+
+	view->pass();
+
+}
+
+
+/**
+ * Show the rest of the final fade.
+ *
+ * @return Error code
+ */
+int JJ1Level::fadeOut () {
+
+	while (view->isFading()) {
+
+		if (::loop(NORMAL_LOOP) == E_QUIT) return E_QUIT;
+
+		timeCalcs();
+
+		for (int passes = getPasses(); passes > 0; passes--) {
+
+			view->pass();
+			steps++;
+
+		}
+
+		view->draw();
+
+	}
+
+	return E_NONE;
+
+}
+
+
+/**
+ * Play the bonus stage the player has earned.
+ *
+ * @return Error code
+ */
+int JJ1Level::playBonus () {
+
+	std::unique_ptr<char[]> fileName(createFileName("BONUSMAP", worldToEpisode(sim.level.world)));
+
+	const int ret = game->playLevel(fileName.get());
+
+	if (ret == WON) sim.lives++;
+
+	return ret;
+
+}
+
+
+/**
+ * The level has been left, go on to the next one.
+ *
+ * @return Error code
+ */
+int JJ1Level::finish () {
+
+	stopMusic();
+
+	if ((sim.result == jj1::RESULT_NONE) && !multiplayer) return LOST;
+
+	if ((sim.result == jj1::RESULT_DONE) || (sim.result == jj1::RESULT_BONUS)) {
+
+		if (!sim.level.endScene.empty() && (playScene(sim.level.endScene.c_str()) == E_QUIT)) return E_QUIT;
+
+	}
+
+	// The bonus stage needs the simulation's sounds no more than this level does
+
+	if ((sim.result == jj1::RESULT_BONUS) && !multiplayer) {
+
+		const int ret = playBonus();
+
+		if (ret < 0) return ret;
+
+	}
+
+	int ret;
+
+	if ((sim.nextLevel == 99) && (sim.nextWorld == 99)) {
+
+		ret = game->setLevel(nullptr);
+
+	} else {
+
+		std::unique_ptr<char[]> fileName(createFileName("LEVEL", sim.nextLevel, sim.nextWorld));
+
+		ret = game->setLevel(fileName.get());
+
+	}
+
+	return (ret < 0)? ret: WON;
 
 }
 
@@ -755,185 +680,56 @@ void JJ1Level::receive (unsigned char* buffer) {
  * @return Error code
  */
 int JJ1Level::play () {
-	JJ1LevelPlayer* levelPlayer = localPlayer->getJJ1LevelPlayer();
-	tickOffset = globalTicks;
-	ticks = T_STEP;
-	steps = 0;
+
 	bool pmessage = false, pmenu = false;
 	int option = 0;
 
-	unsigned int returnTime = 0;
-	int timeBonus = -1;
-	int perfect = 0, enemyPercent = 0, itemPercent = 0;
+	start();
 
-	video.setPalette(palette);
-
-	playMusic(musicFile);
-
-	while (true) {
+	while (!sim.isOver()) {
 
 		int ret = loop(pmenu, option, pmessage);
-		if (ret < 0) return ret;
 
-		// Check if level has been won
-		if (game && returnTime && (ticks > returnTime)) {
+		if (ret == E_QUIT) return E_QUIT;
 
-			// Play "Level end" cutscene
-			// if available and secret level 2 was not found (FIXME: check JJ1, if true)
-			if (strlen(sceneFile) && nextLevelNum != 2) {
-				if (playScene(sceneFile) == E_QUIT) return E_QUIT;
-			}
+		if (ret < 0) {
 
-			if (!multiplayer) {
-				// If the gem has been collected, play the bonus level
-				ret = playBonus();
+			view->fadeTo((ret == E_RETURN)? 0xF: 7, 0, 0, 0);
+			paused = false;
 
-				if (ret < 0) return ret;
-			}
+			return (fadeOut() == E_QUIT)? E_QUIT: ret;
 
-			// No next level, end game
-			if (nextLevelNum == 99) {
-				ret = game->setLevel(nullptr);
-			} else {
-				// Advance to next level
-				char *string = createFileName("LEVEL", nextLevelNum, nextWorldNum);
-				ret = game->setLevel(string);
-				delete[] string;
-			}
-
-			if (ret < 0) return ret;
-
-			return WON;
 		}
 
+		if (pmessage) {
 
-		// Process frame-by-frame activity
+			pmessage = paused = false;
 
-		while (getTimeChange() >= T_STEP) {
+			if (!multiplayer && !pmenu && (askCheat() == E_QUIT)) return E_QUIT;
 
-			bool playerWasAlive = (localPlayer->getJJ1LevelPlayer()->getEnergy() != 0);
+		}
 
-			// Apply controls to local player
-			for (int i = 0; i < PCONTROLS; i++)
-				localPlayer->setControl(i, controls.getState(i));
+#if OJ_DEBUG
+		if (!multiplayer) applyDebugCheats();
+#endif
 
-			ret = step();
+		for (int passes = getPasses(); (passes > 0) && !sim.isOver(); passes--) {
+
+			pass(getControls());
 			steps++;
 
-			if (ret) return ret;
-
-			if (!multiplayer && playerWasAlive && (localPlayer->getJJ1LevelPlayer()->getEnergy() == 0))
-				flash(0, 0, 0, T_END << 1);
-
 		}
 
+		localPlayer->getJJ1LevelPlayer()->update(sim);
 
-		// Draw the graphics
+		view->draw();
 
-		draw();
-
-
-		// If paused, draw "PAUSE"
-		if (pmessage && !pmenu)
-			font->showString("pause", (canvasW >> 1) - 44, 32);
-
-		// If paused, silence music
-		pauseMusic(pmessage && !pmenu);
-
-		if (stage == LS_END) {
-
-			// The level is over, so draw play statistics & bonuses
-
-			// Apply time bonus
-
-			if (timeBonus) {
-
-				int bonusCount = (ticks - prevTicks) / 100;
-				if (!bonusCount) bonusCount = 1;
-
-				if (timeBonus == -1) {
-
-					if (ticks < endTime) timeBonus = ((endTime - ticks) / 60000) * 100;
-					else timeBonus = 0;
-
-					LOG_DEBUG("Killed %d of %d enemies, needed %d",
-						levelPlayer->getEnemies(), enemies, nEnemies[+getDifficulty()]);
-					LOG_DEBUG("Collected %d of %d items, needed %d",
-						levelPlayer->getItems(), items, nItems);
-
-					if (nEnemies[+getDifficulty()]) {
-						enemyPercent = (levelPlayer->getEnemies() * 100) / (float) nEnemies[+getDifficulty()];
-						if (enemyPercent > 100) enemyPercent = 100;
-					}
-					if (nItems) {
-						itemPercent = (levelPlayer->getItems() * 100) / (float) nItems;
-						if (itemPercent > 100) itemPercent = 100;
-					}
-
-					// FIXME: check if JJ1 shows perfect score when there are no enemies or items
-					if (enemyPercent == 100 && itemPercent == 100) {
-						perfect = 100;
-						LOG_DEBUG("Reached a perfect (100%%) score");
-					}
-
-				} else if (timeBonus - bonusCount >= 0) {
-
-					localPlayer->addScore(bonusCount * 10);
-					timeBonus -= bonusCount;
-
-					auto se = getLevelSound(LSND_ENDCOUNT);
-					if(!isSoundPlaying(se))
-						playSound(se);
-
-				} else {
-
-					localPlayer->addScore(timeBonus * 10);
-					timeBonus = 0;
-
-				}
-
-				if (timeBonus == 0) {
-
-					returnTime = ticks + T_END;
-					paletteEffects = new WhiteOutPaletteEffect(T_END, paletteEffects);
-					playSound(getLevelSound(LSND_DONE));
-
-				}
-
-			}
-
-			// Display statistics & bonuses
-
-			font->showString("time", (canvasW >> 1) - 152, (canvasH >> 1) - 60);
-			font->showNumber(timeBonus, (canvasW >> 1) + 124, (canvasH >> 1) - 60);
-
-			font->showString("enemies", (canvasW >> 1) - 152, (canvasH >> 1) - 40);
-			font->showNumber(enemyPercent, (canvasW >> 1) + 124, (canvasH >> 1) - 40);
-			font->showString("%", (canvasW >> 1) + 124, (canvasH >> 1) - 40);
-
-			font->showString("items", (canvasW >> 1) - 152, (canvasH >> 1) - 20);
-			font->showNumber(itemPercent, (canvasW >> 1) + 124, (canvasH >> 1) - 20);
-			font->showString("%", (canvasW >> 1) + 124, (canvasH >> 1) - 20);
-
-			font->showString("perfect", (canvasW >> 1) - 152, canvasH >> 1);
-			font->showNumber(perfect, (canvasW >> 1) + 124, canvasH >> 1);
-
-			font->showString("score", (canvasW >> 1) - 152, (canvasH >> 1) + 40);
-			font->showNumber(localPlayer->getScore(), (canvasW >> 1) + 124, (canvasH >> 1) + 40);
-
-		}
-
-
-		// Draw statistics, menu etc.
 		drawOverlay(LEVEL_BLACK, pmenu, option, 15, 47, -16);
 
 	}
 
-	return E_NONE;
+	if (fadeOut() == E_QUIT) return E_QUIT;
 
-}
+	return finish();
 
-bool JJ1Level::handleSave (int slot) {
-	auto save = std::make_unique<JJ1Save>(setup.characterName, worldNum, levelNum, getDifficulty());
-	return save->save(slot);
 }

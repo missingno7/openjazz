@@ -27,80 +27,57 @@
 
 
 #include "jj1level.h"
-#include "jj1levelplayer.h"
+#include "jj1levelview.h"
 
-#include "game/game.h"
-#include "game/gamemode.h"
 #include "io/controls.h"
 #include "io/file.h"
 #include "io/gfx/font.h"
 #include "io/gfx/video.h"
-#include "io/sound.h"
 #include "loop.h"
 #include "util.h"
 
 
+namespace {
+
+constexpr int MACRO_LENGTH = 1024;
+
+/// What the original's random number generator is left with by its menu
+constexpr uint32_t DEMO_SEED = 0xF2DB0F9D;
+
+} // namespace
+
+
 /**
- * Create a JJ1 demo level.
+ * Create a JJ1 demo.
  *
  * @param owner The current game
  * @param fileName Name of the file containing the macro data.
  */
-JJ1DemoLevel::JJ1DemoLevel (Game* owner, const char* fileName) : JJ1Level(owner) {
+JJ1DemoLevel::JJ1DemoLevel (Game* owner, const char* fileName) :
+	JJ1Level(owner, std::make_unique<jj1::Sim>()) {
 
-	File* file;
-	char* levelFile;
-	int lNum, wNum, ret;
-
-	multiplayer = false;
-
-	try {
-
-		file = new File(fileName, PATH_TYPE_GAME);
-
-	} catch (int e) {
-
-		throw;
-
-	}
+	File file(fileName, PATH_TYPE_GAME);
 
 	// Check this is a normal level
-	if (file->loadShort() == 0) {
-
-		delete file;
-		throw E_DEMOTYPE;
-
-	}
+	if (file.loadShort() == 0) throw E_DEMOTYPE;
 
 	// Level file to load
-	lNum = file->loadShort(9);
-	wNum = file->loadShort(999);
-	levelFile = createFileName("LEVEL", lNum, wNum);
+	const int number = file.loadShort(9);
+	const int world = file.loadShort(999);
+	std::unique_ptr<char[]> levelFile(createFileName("LEVEL", number, world));
 
-	// Difficulty
-	file->loadShort();
+	file.loadShort(); // Difficulty, ignored by the original
 
-	macro = file->loadBlock(1024);
+	macro.reset(file.loadBlock(MACRO_LENGTH));
 
-	delete file;
+	sim.newGame();
+	sim.difficulty = jj1::NORMAL;
+	sim.randomSeed = DEMO_SEED;
+	sim.startMacro(macro.get(), MACRO_LENGTH, 0);
 
-	// Load level data
-
-	ret = load(levelFile, false);
-
-	delete[] levelFile;
+	const int ret = load(levelFile.get());
 
 	if (ret < 0) throw ret;
-
-}
-
-
-/**
- * Delete the JJ1 demo level.
- */
-JJ1DemoLevel::~JJ1DemoLevel () {
-
-	delete[] macro;
 
 }
 
@@ -112,89 +89,32 @@ JJ1DemoLevel::~JJ1DemoLevel () {
  */
 int JJ1DemoLevel::play () {
 
-	tickOffset = globalTicks;
-	ticks = 17;
-	steps = 0;
+	start();
 
-	video.setPalette(palette);
+	while (!sim.isOver()) {
 
-	playMusic(musicFile);
+		const int key = ::loop(TYPING_LOOP);
 
-	while (true) {
+		if (key == E_QUIT) return E_QUIT;
 
-		// Do general processing
-		if (::loop(NORMAL_LOOP, paletteEffects) == E_QUIT) return E_QUIT;
+		// Any key ends the demo
 
-		if (controls.release(C_ESCAPE) || controls.release(C_ENTER)) return E_NONE;
-
-		if (controls.release(C_STATS)) stats ^= S_SCREEN;
-
+		if ((key > 0) || controls.release(C_ESCAPE) || controls.release(C_ENTER) || controls.release(C_FIRE) ||
+			controls.wasCursorReleased()) return E_NONE;
 
 		timeCalcs();
 
+		for (int passes = getPasses(); (passes > 0) && !sim.isOver(); passes--) {
 
-
-		// Use macro
-		unsigned char macroPoint = macro[(ticks / 76) & 1023];
-
-		if (macroPoint & 128) return E_NONE;
-
-		if (macroPoint & 1) {
-
-			localPlayer->setControl(C_LEFT, false);
-			localPlayer->setControl(C_RIGHT, false);
-			localPlayer->setControl(C_UP, !(macroPoint & 4));
-
-		} else {
-
-			localPlayer->setControl(C_LEFT, !(macroPoint & 2));
-			localPlayer->setControl(C_RIGHT, macroPoint & 2);
-			localPlayer->setControl(C_UP, false);
-
-		}
-
-		localPlayer->setControl(C_DOWN, macroPoint & 8);
-		localPlayer->setControl(C_FIRE, macroPoint & 16);
-		localPlayer->setControl(C_CHANGE, macroPoint & 32);
-		localPlayer->setControl(C_JUMP, macroPoint & 64);
-		localPlayer->setControl(C_SWIM, macroPoint & 64);
-
-
-
-		// Check if level has been won
-		if (getStage() == LS_END) return WON;
-
-
-		// Process frame-by-frame activity
-
-		// Process step
-		while (getTimeChange() >= T_STEP) {
-
-			int ret = step();
+			pass(jj1::Controls());
 			steps++;
 
-			if (ret < 0) return ret;
-
 		}
 
-
-		// Handle player reactions
-		if (localPlayer->getJJ1LevelPlayer()->reacted(ticks) == PR_KILLED) return LOST;
-
-
-		// Draw the graphics
-
-		draw();
-		drawOverlay(LEVEL_BLACK, false, 0, 0, 0, 0);
-
-
-		font->showString("demo", canvasW >> 1, 32, alignX::Center);
-
+		view->draw();
 
 	}
 
-	return E_NONE;
+	return fadeOut();
 
 }
-
-

@@ -27,7 +27,6 @@
 #include "anim.h"
 #include "sprite.h"
 
-#include "jj1/level/jj1level.h"
 
 
 /**
@@ -252,25 +251,12 @@ fixed Anim::getYOffset () {
  *
  * @param x X-coordinate at which to draw
  * @param y Y-coordinate at which to draw
- * @param accessories Number of accessory animations to draw
  */
-void Anim::draw (fixed x, fixed y, int accessories) {
+void Anim::draw (fixed x, fixed y) {
 
 	sprites[frame]->draw(
 		FTOI(x) + (xOffsets[frame] << 2),
 		FTOI(y) + yOffsets[frame] - yOffset);
-
-
-	if (accessories && accessory) {
-
-		Anim* anim = level->getAnim(accessory);
-		anim->setFrame(frame, true);
-		anim->draw(
-			x + ITOF(accessoryX << 2),
-			y + ITOF(accessoryY - yOffset) - anim->getOffset(),
-			accessories - 1);
-
-	}
 
 }
 

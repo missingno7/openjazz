@@ -29,6 +29,8 @@
 #include "io/network.h"
 #include "level/level.h"
 
+#include <memory>
+
 
 // Constants
 
@@ -73,7 +75,8 @@
 #define MTL_L_STAGE 3
 
 #define MTL_P_ANIMS 3 /* + PANIMS, BPANIMS, or 1 (for JJ2) */
-#define MTL_P_TEMP  46
+#define MTL_P_TEMP_BASE 46 /* Common part of temporary player properties */
+#define MTL_P_TEMP  (MTL_P_TEMP_BASE + 40) /* + Shots in JJ1 */
 
 #define BUFFER_LENGTH 255 /* Should always be big enough to hold any message */
 
@@ -83,10 +86,13 @@
 class Anim;
 class File;
 
+namespace jj1 { class Sim; }
+
 /// Base class for game handling classes
 class Game {
 
 	private:
+		std::unique_ptr<jj1::Sim> sim; ///< What happens in JJ1 levels
 		int planetId; ///< ID of last planet approach sequence
 
 		bool isFileType (const char *fileName, const char *type, int typeLength);
@@ -114,6 +120,7 @@ class Game {
 	public:
 		virtual ~Game ();
 
+		jj1::Sim&      getSim        ();
 		GameMode*      getMode       ();
 		difficultyType getDifficulty ();
 		void           setDifficulty (difficultyType diff);

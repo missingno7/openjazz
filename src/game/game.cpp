@@ -150,6 +150,25 @@ GameMode* Game::getMode () {
 
 
 /**
+ * Get the simulation of the game's JJ1 levels
+ *
+ * @return The simulation
+ */
+jj1::Sim& Game::getSim () {
+
+	if (!sim) {
+
+		sim = std::make_unique<jj1::Sim>();
+		sim->newGame();
+
+	}
+
+	return *sim;
+
+}
+
+
+/**
  * Get the game's difficulty
  *
  * @return The game's difficulty
@@ -177,6 +196,10 @@ void Game::setDifficulty (difficultyType diff) {
  * @return Error code
  */
 int Game::playLevel (char* fileName, bool intro, bool checkpoint) {
+
+#ifndef ENABLE_JJ2
+	(void)checkpoint;
+#endif
 
 	bool multiplayer;
 	int ret;
@@ -246,7 +269,7 @@ int Game::playLevel (char* fileName, bool intro, bool checkpoint) {
 
 		try {
 
-			baseLevel = level = new JJ1Level(this, fileName, checkpoint, multiplayer);
+			baseLevel = level = new JJ1Level(this, fileName, multiplayer);
 
 		} catch (int e) {
 
@@ -435,15 +458,9 @@ void Game::resetPlayer (Player *player) {
  */
 void Game::addLevelPlayer (Player *player) {
 
-	int count;
-
 	if (level) {
 
-		Anim* pAnims[JJ1PANIMS];
-
-		for (count = 0; count < JJ1PANIMS; count++) pAnims[count] = level->getPlayerAnim(count);
-
-		player->createLevelPlayer(levelType, pAnims, NULL, checkX, checkY);
+		player->createLevelPlayer(levelType, NULL, NULL, checkX, checkY);
 
 #ifdef ENABLE_JJ2
 
@@ -452,7 +469,7 @@ void Game::addLevelPlayer (Player *player) {
 		Anim* pAnims[JJ2PANIMS];
 		Anim* pFlippedAnims[JJ2PANIMS];
 
-		for (count = 0; count < JJ2PANIMS; count++) {
+		for (int count = 0; count < JJ2PANIMS; count++) {
 
 			pAnims[count] = jj2Level->getPlayerAnim(0, count, false);
 			pFlippedAnims[count] = jj2Level->getPlayerAnim(0, count, true);

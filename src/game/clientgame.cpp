@@ -103,7 +103,7 @@ ClientGame::ClientGame (char* address) {
 
 		throw E_DATA;
 
-	} else if (buffer[2] != 1) {
+	} else if (buffer[2] != 2) {
 
 		net->close(sock);
 

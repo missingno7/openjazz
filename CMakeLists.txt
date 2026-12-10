@@ -88,24 +88,13 @@ set(OJ_SOURCES
 	src/jj1/bonuslevel/jj1bonuslevel.h
 	src/jj1/bonuslevel/jj1bonuslevelplayer.cpp
 	src/jj1/bonuslevel/jj1bonuslevelplayer.h
-	src/jj1/level//jj1bird.cpp
-	src/jj1/level//jj1bird.h
 	src/jj1/level//jj1levelplayer.cpp
 	src/jj1/level//jj1levelplayer.h
-	src/jj1/level//jj1levelplayerframe.cpp
-	src/jj1/level/event/jj1bridge.cpp
-	src/jj1/level/event/jj1event.cpp
-	src/jj1/level/event/jj1event.h
-	src/jj1/level/event/jj1guardians.cpp
-	src/jj1/level/event/jj1guardians.h
-	src/jj1/level/event/jj1standardevent.cpp
-	src/jj1/level/jj1bullet.cpp
-	src/jj1/level/jj1bullet.h
 	src/jj1/level/jj1demolevel.cpp
 	src/jj1/level/jj1level.cpp
 	src/jj1/level/jj1level.h
-	src/jj1/level/jj1levelframe.cpp
-	src/jj1/level/jj1levelload.cpp
+	src/jj1/level/jj1levelview.cpp
+	src/jj1/level/jj1levelview.h
 	src/jj1/planet/jj1planet.cpp
 	src/jj1/planet/jj1planet.h
 	src/jj1/save/jj1save.cpp
