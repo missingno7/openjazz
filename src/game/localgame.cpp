@@ -26,6 +26,9 @@
 #include "game.h"
 #include "gamemode.h"
 
+#include "jj1/jj1episodeutils.h"
+#include "jj1/save/jj1save.h"
+#include "jj1/sim/jj1sim.h"
 #include "player/player.h"
 #include "setup.h"
 #include "util.h"
@@ -44,12 +47,40 @@ LocalGame::LocalGame (const char *firstLevel, difficultyType gameDifficulty) {
 
 	difficulty = gameDifficulty;
 
+	if (levelType == LT_JJ1) {
+
+		const char* extension = strrchr(firstLevel, '.');
+
+		if (extension) episode = worldToEpisode(atoi(extension + 1));
+
+	}
+
 	mode = new SingleGameMode();
 
 	// Create the player
 	nPlayers = 1;
 	localPlayer = players = new Player[1];
 	localPlayer->init(this, setup.characterName, NULL, 0);
+
+}
+
+
+/**
+ * Create a local game that continues a saved one. Nothing but what is needed to find the level is restored.
+ *
+ * @param save The saved game
+ */
+LocalGame::LocalGame (const JJ1Save& save) : LocalGame("", save.difficulty) {
+
+	std::unique_ptr<char[]> fileName(createFileName("LEVEL", save.level, save.planet));
+	setLevel(fileName.get());
+	episode = save.episode;
+
+	jj1::Sim& state = getSim();
+
+	state.bonusMap = save.bonusMapNo;
+	state.worldCount = save.worldCount - 1; // Entering the level adds one
+	state.cheated = (save.cheated & 255) != 0;
 
 }
 

@@ -16,21 +16,40 @@
  *
  */
 
-#ifndef _PLASMA_H
-#define _PLASMA_H
+#ifndef OJ_MENU_PLASMA_H
+#define OJ_MENU_PLASMA_H
 
-/// Main menu background plasma effect
+#include "SDL_wrapper.h"
+
+#include <array>
+#include <cstdint>
+
+/// Original 320 x 200 menu plasma with the seasonal snow layer.
 class Plasma {
-
 	private:
-		int p0,p1,p2,p3;
+		struct Drop {
+			int y;
+			int baseX;
+			std::uint16_t state;
+			unsigned char saved;
+		};
+
+		std::array<unsigned char, 256 * 256> texture;
+		std::array<Drop, 512> drops;
+		unsigned int randomSeed;
+		unsigned int frame;
+		unsigned int lastTick;
+		bool holiday;
+
+		unsigned int randomValue(unsigned int limit);
+		void seedDrop(int index, bool nearTop);
+		void stepDrops(SDL_Surface* screen, SDL_Surface* background, int xOffset, int yOffset);
 
 	public:
-		Plasma ();
-
-		int draw();
-
+		Plasma();
+		void reset(bool holidaySeason);
+		void draw(SDL_Surface* screen, SDL_Surface* background, int xOffset, int yOffset);
+		void restoreDrops(SDL_Surface* screen, int xOffset, int yOffset);
 };
 
 #endif
-

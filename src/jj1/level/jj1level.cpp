@@ -38,7 +38,6 @@
 #include "jj1levelplayer.h"
 #include "jj1levelview.h"
 #include "jj1/jj1episodeutils.h"
-#include "jj1/save/jj1save.h"
 #include "jj1/scene/jj1scene.h"
 
 #include "debug.h"
@@ -284,22 +283,6 @@ void JJ1Level::fadeIn (int fadeSteps) {
 void JJ1Level::fadeBright (int fadeSteps) {
 
 	view->fadeBright(fadeSteps);
-
-}
-
-
-/**
- * Save the game.
- *
- * @param slot Where to save
- *
- * @return Success
- */
-bool JJ1Level::handleSave (int slot) {
-
-	JJ1Save save(setup.characterName, sim.level.world, sim.level.number, game->getDifficulty());
-
-	return save.save(slot);
 
 }
 
@@ -647,6 +630,9 @@ int JJ1Level::playBonus () {
 
 	// Not all versions of the game have all stages
 	if (ret == E_FILE) return LOST;
+
+	// As in the original, the game goes on when the stage is left
+	if (ret == E_RETURN) return LOST;
 
 	if (ret != WON) return ret;
 

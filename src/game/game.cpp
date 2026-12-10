@@ -35,6 +35,9 @@
 #ifdef ENABLE_JJ2
 #include "jj2/level/jj2level.h"
 #endif
+#include "jj1/jj1episodeutils.h"
+#include "jj1/save/jj1save.h"
+#include "menu/jj1menu.h"
 #include "player/player.h"
 #include "util.h"
 #include "io/log.h"
@@ -164,6 +167,54 @@ jj1::Sim& Game::getSim () {
 	}
 
 	return *sim;
+
+}
+
+
+/**
+ * Get what is to be saved. As in the original, a saved game restarts its level with nothing collected.
+ *
+ * @param title Title of the saved game
+ *
+ * @return The saved game
+ */
+JJ1Save Game::getSave (const char* title) {
+
+	const jj1::Sim& state = getSim();
+	JJ1Save save;
+
+	strncpy(save.name, title, sizeof(save.name) - 1);
+	save.valid = true;
+	save.level = state.level.number;
+	save.planet = state.level.world;
+	save.difficulty = difficulty;
+	save.startX = state.level.startX;
+	save.startY = state.level.startY;
+	save.episode = episode;
+	save.bonusMapNo = (state.bonusMap < 0)? worldToEpisode(state.level.world) * 3: state.bonusMap;
+	save.worldCount = state.worldCount;
+	save.cheated = state.cheated;
+
+	return save;
+
+}
+
+
+/**
+ * Determine whether or not a saved game can be continued.
+ *
+ * @param save The saved game
+ *
+ * @return Whether or not the files it needs are there
+ */
+bool Game::canLoad (const JJ1Save& save) {
+
+	if (!save.valid || (save.planet > 999) || (save.level > 9) || (+save.difficulty > 3)) return false;
+
+	std::unique_ptr<char[]> levelName(createFileName("LEVEL", 0, save.planet));
+	std::unique_ptr<char[]> spritesName(createFileName("SPRITES", save.planet));
+
+	return File::exists(levelName.get(), PATH_TYPE_GAME) && File::exists(spritesName.get(), PATH_TYPE_GAME);
 
 }
 
@@ -366,9 +417,77 @@ LevelType Game::getLevelType (const char* fileName) {
  */
 int Game::playLevel (char* fileName) {
 
+	const LevelType oldLevelType = levelType;
+
 	levelType = getLevelType(fileName);
 
-	return playLevel(fileName, false, false);
+	const int ret = playLevel(fileName, false, false);
+
+	levelType = oldLevelType;
+
+	return ret;
+
+}
+
+
+/**
+ * Play bonus stages only, one after another. Stages that have not been won are repeated.
+ *
+ * @param mapNo Number of the first one
+ *
+ * @return Error code
+ */
+int Game::playBonusLevels (int mapNo) {
+
+	constexpr int LAST_MAP = 60;
+
+	int stages = 0, gems = 0, time = 0;
+
+	while (mapNo <= LAST_MAP) {
+
+		std::unique_ptr<char[]> fileName(createFileName("BONUSMAP", mapNo));
+
+		// The numbers are not contiguous
+
+		if (!File::exists(fileName.get(), PATH_TYPE_GAME)) {
+
+			mapNo++;
+
+			continue;
+
+		}
+
+		try {
+
+			JJ1BonusLevel bonus(this, fileName.get());
+
+			baseLevel = &bonus;
+			const int ret = bonus.play();
+			baseLevel = nullptr;
+
+			if (ret == E_QUIT) return E_QUIT;
+			if (ret < 0) break;
+
+			if (ret == WON) {
+
+				stages++;
+				gems += bonus.getGems();
+				time += bonus.getTimeLeft();
+				mapNo++;
+
+			}
+
+		} catch (int e) {
+
+			LOG_ERROR("Cannot play bonus stage %d", mapNo);
+
+			break;
+
+		}
+
+	}
+
+	return jj1menu::bonusStats(stages, gems, time);
 
 }
 
@@ -383,6 +502,8 @@ int Game::play () {
 	bool multiplayer = (mode->getMode() != M_SINGLE);
 	bool checkpoint = false;
 
+	if (levelType == LT_JJ1BONUS) return playBonusLevels(atoi(strrchr(levelFile, '.') + 1));
+
 	// Play the level(s)
 	while (true) {
 
@@ -396,38 +517,21 @@ int Game::play () {
 
 		if (ret <= 0) return ret;
 
-		if (levelFile && isFileType(levelFile, "bonusmap", 8)) {
+		if (ret == WON) {
 
-			if (ret == WON) {
+			// Won the level
 
-				char *fileName;
-
-				// Go to next level
-				fileName = createFileName("BONUSMAP", (levelFile[10] * 10) + levelFile[11] - 527);
-				setLevel(fileName);
-				delete[] fileName;
-
-			}
+			// Do not use old level's checkpoint coordinates
+			checkpoint = false;
 
 		} else {
 
-			if (ret == WON) {
+			// Lost the level
 
-				// Won the level
+			if (!localPlayer->getLives()) return E_NONE;
 
-				// Do not use old level's checkpoint coordinates
-				checkpoint = false;
-
-			} else {
-
-				// Lost the level
-
-				if (!localPlayer->getLives()) return E_NONE;
-
-				// Use checkpoint coordinates
-				checkpoint = true;
-
-			}
+			// Use checkpoint coordinates
+			checkpoint = true;
 
 		}
 

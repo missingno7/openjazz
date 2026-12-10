@@ -25,6 +25,7 @@
 
 #include "SDL_wrapper.h"
 #include "menu/menu.h"
+#include "jj1/save/jj1save.h"
 
 
 // Macros
@@ -88,15 +89,29 @@ class Sprite;
 class Level {
 
 	private:
-		const char* menuOptions[6];
+		static constexpr int SAVE_SLOT_COUNT = 4;
+
+		enum MenuPage { GAME_MENU, SAVE_SLOTS, LOAD_SLOTS, SAVE_TITLE };
+		MenuPage menuPage = GAME_MENU;
+		JJ1Save saves[SAVE_SLOT_COUNT];
+		int selectedSlot = 0;
+		std::string saveTitle;
+		int musicUnits = -1, soundUnits = -1; ///< Volumes in the original's units
+		int savedMusicVolume = 60;
+		int savedSoundVolume = 70;
+		const char* menuOptions[9];
 		int         nMenuOptions;
 		SetupMenu   setupMenu; ///< Setup menu to run on the player's command
-		FileMenu    fileMenu; ///< Save and Load menus to run on the player's command
 #if OJ_DEBUG
 		DebugMenu   debugMenu;
 #endif
 
 		int select (bool& menu, int option);
+		void openSlots (bool saving);
+		void toggleSlowMotion ();
+		void toggleMusic ();
+		void adjustVolume (bool music, int change);
+		int menuInput (bool& menu, int& option);
 
 	protected:
 		Game*          game;
@@ -124,7 +139,6 @@ class Level {
 			unsigned char textPalIndex, unsigned char selectedTextPalIndex,
 			int textPalSpan);
 		int  loop          (bool& menu, int& option, bool& message);
-		virtual bool handleSave (int /*slot*/) { return false; }
 
 	public:
 		explicit Level(Game* owner);

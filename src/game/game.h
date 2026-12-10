@@ -85,6 +85,7 @@
 
 class Anim;
 class File;
+struct JJ1Save;
 
 namespace jj1 { class Sim; }
 
@@ -98,6 +99,7 @@ class Game {
 
 	protected:
 		GameMode*      mode; ///< Mode-specific management
+		int            episode = 0; ///< Number of the episode with which the game has begun
 		Level*         baseLevel; ///< Current level
 		char*          levelFile; ///< Current level's file name
 		LevelType      levelType; ///< Current level's type
@@ -113,12 +115,17 @@ class Game {
 
 		LevelType getLevelType (const char* fileName);
 		int       playLevel    (char *fileName, bool intro, bool checkpoint);
+		int       playBonusLevels (int mapNo);
 
 		void addLevelPlayer (Player *player);
 
 	public:
 		virtual ~Game ();
 
+		LevelType      getLevelType () const { return levelType; }
+		int            getEpisode () const { return episode; }
+		JJ1Save        getSave (const char* title);
+		static bool    canLoad (const JJ1Save& save);
 		jj1::Sim&      getSim        ();
 		GameMode*      getMode       ();
 		difficultyType getDifficulty ();
@@ -141,6 +148,7 @@ class LocalGame : public Game {
 
 	public:
 		LocalGame  (const char *firstLevel, difficultyType gameDifficulty);
+		explicit LocalGame (const JJ1Save& save);
 		~LocalGame () override;
 
 		int  setLevel      (char *fileName) override;

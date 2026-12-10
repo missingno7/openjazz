@@ -28,6 +28,7 @@
 
 
 #include "menu.h"
+#include "jj1menu.h"
 
 #include "io/controls.h"
 #include "io/gfx/font.h"
@@ -119,8 +120,10 @@ int Menu::generic (const char *title, const char** optionNames, int options, int
 		if (controls.release(C_UP)) chosen = (chosen + options - 1) % options;
 
 		if (controls.release(C_DOWN)) chosen = (chosen + 1) % options;
+		if (controls.releaseKey(SDLK_HOME)) chosen = 0;
+		if (controls.releaseKey(SDLK_END)) chosen = options - 1;
 
-		if (controls.release(C_ENTER)) {
+		if (jj1menu::accept()) {
 
 			playConfirmSound();
 			return E_NONE;
@@ -344,7 +347,7 @@ int Menu::textInput (const char* request, char*& text, bool ip) {
 
 		if (controls.release(C_RIGHT) && (cursor < strlen(input))) cursor++;
 
-		if (controls.release(C_ENTER)) {
+		if (jj1menu::accept()) {
 
 			playConfirmSound();
 

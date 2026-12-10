@@ -23,6 +23,7 @@
 
 #include "loop.h"
 #include "OpenJazz.h"
+#include <vector>
 
 // Constants
 
@@ -98,6 +99,8 @@ class Controls {
 
 		} ControlState;
 
+		std::vector<int> keyPresses; ///< Raw keys for menu shortcuts, independent of configured controls
+		bool inputActivity = false;
 		Keys keys[CONTROLS];
 		Buttons buttons[CONTROLS];
 		Axes axes[CONTROLS];
@@ -132,6 +135,10 @@ class Controls {
 
 		int  update           (SDL_Event *event, LoopType type);
 		void loop             ();
+		void beginLoop () { keyPresses.clear(); inputActivity = false; }
+		bool releaseKey (int key);
+		bool releaseHotkey (int key);
+		bool hasInput () const { return inputActivity; }
 
 		bool getState          (int control);
 		bool release           (int control);

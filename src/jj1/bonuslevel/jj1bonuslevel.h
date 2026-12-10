@@ -58,8 +58,10 @@ class JJ1BonusLevel : public Level, private jj1::SimOutput {
 		JJ1BonusLevel (Game* owner, const char* fileName);
 		~JJ1BonusLevel () override;
 
-		int  play    ();
-		void receive (unsigned char* buffer) override;
+		int  getGems     () const;
+		int  getTimeLeft () const;
+		int  play        ();
+		void receive     (unsigned char* buffer) override;
 
 };
 

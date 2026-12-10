@@ -61,6 +61,8 @@ set(OJ_SOURCES
 	src/menu/debugmenu.cpp
 	src/menu/filemenu.cpp
 	src/menu/gamemenu.cpp
+	src/menu/jj1menu.cpp
+	src/menu/jj1menu.h
 	src/menu/mainmenu.cpp
 	src/menu/menu.cpp
 	src/menu/menu.h

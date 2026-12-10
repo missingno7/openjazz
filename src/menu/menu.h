@@ -28,6 +28,8 @@
 
 #include "OpenJazz.h"
 #include "SDL_wrapper.h"
+#include <string>
+#include <memory>
 
 // Constants
 
@@ -36,11 +38,12 @@
 #define MAX_EPISODES 11
 
 // Demo timeout
-#define T_DEMO 20000
+#define T_DEMO 10000
 
 // Classes
 
 class File;
+class Game;
 
 /// Menu base class, providing generic menu screens
 class Menu {
@@ -53,11 +56,11 @@ class Menu {
 
 };
 
-/// Saving and loading menu
+/// Loading menu
 class FileMenu : public Menu {
 
 	public:
-		int run (bool forSaving, bool showCustom);
+		int run ();
 
 };
 
@@ -66,14 +69,26 @@ class GameMenu : public Menu {
 
 	private:
 		SDL_Surface*   episodeScreens[MAX_EPISODES]; ///< Episode images
+		SDL_Surface*   difficultyBackdrop = nullptr; ///< Clean portrait panel
 		SDL_Surface*   difficultyScreen; ///< 4 difficulty images
+		SDL_Surface*   mainScreen; ///< Main menu picture, owned by MainMenu
+		SDL_Color      scorePalette[MAX_PALETTE_COLORS]; ///< Main menu colours
 		SDL_Color      palette[MAX_PALETTE_COLORS]; ///< Episode selection palette
 		SDL_Color      greyPalette[MAX_PALETTE_COLORS]; ///< Greyed-out episode selection palette
+		unsigned char  portraitColumns[128], portraitRows[128]; ///< Portrait scan permutations
+		unsigned int   randomSeed = 1;
 		int            episodes; ///< Number of episodes
 		difficultyType difficulty; ///< Difficulty setting (easy, medium, hard, turbo (hard in JJ2 levels))
+		std::string    highScoreName; ///< Last accepted high-score name
 		FileMenu*      fileMenu; ///< Load menu
 
 		int playNewGame       (GameModeType mode, char* firstLevel);
+		int playSavedGame (int slot);
+		int runGame (std::unique_ptr<Game> game);
+		unsigned int randomValue (unsigned int range);
+		int chooseDifficulty ();
+		int blendEpisode (int previous, int next, int direction);
+		int transitionDifficulty (int previous, int next, int mode);
 		int newGameDifficulty (GameModeType mode, char* firstLevel);
 		int newGameDifficulty (GameModeType mode, int levelNum, int worldNum);
 		int newGameLevel      (GameModeType mode);
@@ -83,7 +98,7 @@ class GameMenu : public Menu {
 		int loadGameCustom    ();
 
 	public:
-		explicit GameMenu(File* file);
+		GameMenu(File* file, const SDL_Color* mainPalette, SDL_Surface* mainPicture);
 		~GameMenu();
 
 		int newGame  ();
@@ -116,6 +131,7 @@ class SetupMenu : public Menu {
 class MainMenu : public Menu {
 
 	private:
+		bool         holiday; ///< November through 14 January
 		SDL_Surface* background; ///< Menu image
 		SDL_Surface* highlight; ///< Menu image with highlighted text
 		SDL_Surface* logo; ///< OJ logo image

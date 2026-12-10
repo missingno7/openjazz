@@ -40,20 +40,23 @@
 #include "loop.h"
 #include "setup.h"
 #include "debug.h"
+#include "menu/jj1menu.h"
+#include <algorithm>
+#include <cstring>
 
 /**
  * Create a new base level
  */
 Level::Level (Game* owner) :
-	menuOptions{"continue game", "save game", "load game", "setup options",
-		"quit game", "debug menus"} {
+	menuOptions{"continue game", "save game", "load game", "music",
+		"sound fx", "", "setup options", "quit game", "debug menus"} {
 
 	game = owner;
 
 #if OJ_DEBUG
-	nMenuOptions = 6;
+	nMenuOptions = 9;
 #else
-	nMenuOptions = 5;
+	nMenuOptions = 8;
 #endif
 
 	// Arbitrary initial value
@@ -213,7 +216,7 @@ void Level::drawOverlay (unsigned char bg, bool menu, int option,
 	unsigned char textPalIndex, unsigned char selectedTextPalIndex,
 	int textPalSpan) {
 
-	int count, width;
+	int count, width, y;
 
 	// Draw graphics statistics
 
@@ -262,34 +265,86 @@ void Level::drawOverlay (unsigned char bg, bool menu, int option,
 	}
 
 
-	if (menu) {
+	if (!menu) return;
 
-		// Draw the menu
+	// Draw the menu
 
-		int menuHeight = 16 * nMenuOptions + 12;
+	const int left = (canvasW - SW) >> 1;
+	const int top = (canvasH - SH) >> 1;
 
-		video.drawRect((canvasW >> 1) - 72, ((canvasH - menuHeight) >> 1) - 10, 140, menuHeight, bg);
-		video.drawRect((canvasW >> 1) - 72, ((canvasH - menuHeight) >> 1) - 10, 140, menuHeight, textPalIndex, false);
+	auto drawBox = [&] (int x1, int y1, int x2, int y2) {
 
+		const int light = textPalIndex + (textPalSpan / 8);
 
-		for (count = 0; count < nMenuOptions; count++) {
+		video.drawRect(left + x1, top + y1, x2 - x1 + 1, y2 - y1 + 1, bg);
+		jj1menu::bevel(x1, y1, x2 - x1 + 1, y2 - y1 + 1, light, textPalIndex);
+		jj1menu::bevel(x1 + 4, y1 + 21, x2 - x1 - 7, y2 - y1 - 24, textPalIndex, light);
 
-			// Gray out Load and Save in multiplayer
+	};
 
-			if (multiplayer && (count == 1 || count == 2)) {
+	auto drawText = [&] (const char* text, int x, int y, bool selected, bool capitals = true) {
 
-				video.drawRect((canvasW >> 1) - 68, (canvasH >> 1) + (count << 4) - menuHeight / 2 - 2, 132, 15, textPalIndex);
+		fontmn2->mapPalette(240, 8, selected? selectedTextPalIndex: textPalIndex, textPalSpan);
 
-			}
+		const int end = jj1menu::glyphs(text, x, y, capitals);
 
-			if (count == option) fontmn2->mapPalette(240, 8, selectedTextPalIndex, textPalSpan);
-			else fontmn2->mapPalette(240, 8, textPalIndex, textPalSpan);
+		fontmn2->restorePalette();
 
-			fontmn2->showString(menuOptions[count], (canvasW >> 1) - 64, (canvasH >> 1) + (count << 4) - menuHeight / 2);
+		return end;
+
+	};
+
+	if (menuPage != GAME_MENU) {
+
+		drawBox(40, 40, 280, 140);
+		drawText((menuPage == LOAD_SLOTS)? "load game": "save game", 50, 41, false, false);
+
+		for (count = 0; count < SAVE_SLOT_COUNT; count++) {
+
+			y = 65 + (count * 12);
+
+			if ((menuPage == SAVE_TITLE) && (count == selectedSlot)) {
+
+				// A ring that grows indicates where the next character will be
+
+				const int end = drawText(saveTitle.c_str(), 60, y, true);
+				const int size = (SDL_GetTicks() / 33) % 5;
+
+				jj1menu::bevel(end + 4 - size, y + 5 - size, (size * 2) + 1, (size * 2) + 2, textPalIndex, textPalIndex);
+
+			} else drawText(saves[count].getName(), 60, y, count == selectedSlot);
 
 		}
 
-		fontmn2->restorePalette();
+		drawText("quit back to game", 50, 118, selectedSlot == SAVE_SLOT_COUNT);
+
+		return;
+
+	}
+
+	drawBox(20, 20, 168, 50 + (nMenuOptions * 12));
+	drawText("esc pressed", 30, 21, false, false);
+
+	for (count = 0; count < nMenuOptions; count++) {
+
+		y = 45 + (count * 12);
+
+		// Gray out what is impossible in multiplayer
+
+		if (multiplayer && ((count == 1) || (count == 2) || (count == 5) || (count == 6)))
+			video.drawRect(left + 28, top + y - 1, 114, 12, textPalIndex);
+
+		if (count == 5) drawText(setup.slowMotion? "slow motion on": "slow motion off", 30, y, count == option);
+		else drawText(menuOptions[count], 30, y, count == option);
+
+		if ((count == 3) || (count == 4)) {
+
+			const int volume = (count == 3)? getMusicVolume(): getSoundVolume();
+
+			video.drawRect(left + 128, top + y + 1, 32, 9, textPalIndex);
+			video.drawRect(left + 128, top + y + 1, volume * 32 / MAX_VOLUME, 9, selectedTextPalIndex);
+
+		}
 
 	}
 
@@ -306,66 +361,52 @@ void Level::drawOverlay (unsigned char bg, bool menu, int option,
  */
 int Level::select (bool& menu, int option) {
 
+	playConfirmSound();
+
 	switch (option) {
 
 		case 0: // Continue
 
 			menu = false;
-			playConfirmSound();
 
 			break;
 
 		case 1: // Save
-
-			if (!multiplayer) {
-
-				playConfirmSound();
-
-				int ret = fileMenu.run(true, false);
-				if (ret == E_QUIT) return E_QUIT;
-				if (ret >= 0) {
-					if (handleSave(ret))
-						playConfirmSound();
-					else
-						playSound(SE::OW);
-				}
-
-				// Restore level palette
-				video.setPalette(palette);
-
-			} else
-				playSound(SE::OW);
-
-			break;
-
 		case 2: // Load
 
-			if (!multiplayer) {
-
-				playConfirmSound();
-
-				int ret = fileMenu.run(false, false);
-				if (ret == E_QUIT) return E_QUIT;
-				if (ret >= 0) {
-					playConfirmSound();
-					return E_LOAD0 + ret;
-				}
-
-				// Restore level palette
-				video.setPalette(palette);
-
-			} else
-				playSound(SE::OW);
+			if (!multiplayer && (game->getLevelType() == LT_JJ1)) openSlots(option == 1);
+			else playSound(SE::OW);
 
 			break;
 
-		case 3: // Setup
+		case 3: // Music
+
+			toggleMusic();
+
+			break;
+
+		case 4: // Sound effects
+
+			if (getSoundVolume()) {
+
+				savedSoundVolume = getSoundVolume();
+				setSoundVolume(0);
+
+			} else setSoundVolume(savedSoundVolume);
+
+			break;
+
+		case 5: // Slow motion
+
+			if (!multiplayer) toggleSlowMotion();
+
+			break;
+
+		case 6: // Setup
 
 			if (!multiplayer) {
 
-				playConfirmSound();
-
-				bool wasSlow = setup.slowMotion;
+				const bool wasSlow = setup.slowMotion;
 
 				if (setupMenu.run() == E_QUIT) return E_QUIT;
 
@@ -375,20 +416,16 @@ int Level::select (bool& menu, int option) {
 				// Restore level palette
 				video.setPalette(palette);
 
-			} else
-				playSound(SE::OW);
+			}
 
 			break;
 
-		case 4: // Quit game
+		case 7: // Quit game
 
-			playConfirmSound();
 			return E_RETURN;
 
 #if OJ_DEBUG
-		case 5: // Debug menus
-
-			playConfirmSound();
+		case 8: // Debug menus
 
 			if (debugMenu.run(-1) == E_QUIT) return E_QUIT;
 
@@ -404,6 +441,195 @@ int Level::select (bool& menu, int option) {
 
 }
 
+
+/**
+ * Turn slow motion on or off.
+ */
+void Level::toggleSlowMotion () {
+
+	setup.slowMotion = !setup.slowMotion;
+
+	if (setup.slowMotion) steps >>= 1;
+	else steps <<= 1;
+
+}
+
+
+/**
+ * Change a volume in the original's steps, of which there are more than OpenJazz can tell apart.
+ *
+ * @param music Whether to change the volume of music or sound effects
+ * @param change Number of steps
+ */
+void Level::adjustVolume (bool music, int change) {
+
+	constexpr int UNITS = 240;
+
+	int& units = music? musicUnits: soundUnits;
+	const int volume = music? getMusicVolume(): getSoundVolume();
+
+	// It may have been changed by other means
+	if ((units < 0) || (((units * MAX_VOLUME) + (UNITS / 2)) / UNITS != volume))
+		units = ((volume * UNITS) + (MAX_VOLUME / 2)) / MAX_VOLUME;
+
+	units = std::max(0, std::min(UNITS, units + (change * 4)));
+
+	const int newVolume = ((units * MAX_VOLUME) + (UNITS / 2)) / UNITS;
+
+	if (music) setMusicVolume(newVolume);
+	else setSoundVolume(newVolume);
+
+}
+
+
+/**
+ * Turn music on or off.
+ */
+void Level::toggleMusic () {
+
+	if (getMusicVolume()) {
+
+		savedMusicVolume = getMusicVolume();
+		setMusicVolume(0);
+
+	} else setMusicVolume(savedMusicVolume);
+
+}
+
+
+/**
+ * Show the saved games.
+ *
+ * @param saving Whether a game is to be saved or loaded
+ */
+void Level::openSlots (bool saving) {
+
+	menuPage = saving? SAVE_SLOTS: LOAD_SLOTS;
+	selectedSlot = 0;
+
+	for (int i = 0; i < SAVE_SLOT_COUNT; i++) saves[i].load(i);
+
+}
+
+
+/**
+ * Process input for the menu. The level may go on in the meantime.
+ *
+ * @param menu Whether or not the level menu should be displayed
+ * @param option Selected menu option
+ *
+ * @return Error code
+ */
+int Level::menuInput (bool& menu, int& option) {
+
+	if (controls.release(C_ESCAPE)) {
+
+		if (menuPage == SAVE_TITLE) menuPage = SAVE_SLOTS;
+		else menu = false;
+
+		return E_NONE;
+
+	}
+
+	if (menuPage == SAVE_TITLE) {
+
+		for (int key = ' '; key <= 'z'; key++) {
+
+			const bool letter = (key >= 'a') && (key <= 'z');
+
+			if (!letter && (key != ' ') && ((key < '0') || (key > '9'))) continue;
+
+			if (controls.releaseKey(key) && (saveTitle.size() < 16)) saveTitle += letter? key - 'a' + 'A': key;
+
+		}
+
+		if (controls.releaseKey(SDLK_BACKSPACE) && !saveTitle.empty()) saveTitle.pop_back();
+
+		if (controls.release(C_ENTER)) {
+
+			if (game->getSave(saveTitle.c_str()).save(selectedSlot)) {
+
+				playSound(SE::WAIT);
+				menu = false;
+
+			} else playSound(SE::OW);
+
+		}
+
+		return E_NONE;
+
+	}
+
+	const bool slots = (menuPage != GAME_MENU);
+	const int count = slots? SAVE_SLOT_COUNT + 1: nMenuOptions;
+	int& item = slots? selectedSlot: option;
+	const int oldItem = item;
+	bool selected = jj1menu::accept();
+	int x, y;
+
+	if (controls.release(C_UP)) item = (item + count - 1) % count;
+	if (controls.release(C_DOWN)) item = (item + 1) % count;
+
+	if (item != oldItem) playSound(SE::CUSTOM_27);
+
+	if (controls.getCursor(x, y)) {
+
+		x -= (canvasW - SW) >> 1;
+		y -= (canvasH - SH) >> 1;
+
+		if ((x >= 30) && (x < (slots? 280: 168)) && (y >= (slots? 65: 45))) {
+
+			const int row = (y - (slots? 65: 45)) / 12;
+
+			if (row < count) {
+
+				item = row;
+				selected |= controls.wasCursorReleased();
+
+			}
+
+		} else if (controls.wasCursorReleased()) menu = false;
+
+	}
+
+	if (slots) {
+
+		if (!selected) return E_NONE;
+
+		if (selectedSlot == SAVE_SLOT_COUNT) {
+
+			menu = false;
+
+		} else if (menuPage == SAVE_SLOTS) {
+
+			saveTitle = saves[selectedSlot].valid? saves[selectedSlot].name: "";
+
+			while (!saveTitle.empty() && (saveTitle.back() == ' ')) saveTitle.pop_back();
+
+			menuPage = SAVE_TITLE;
+
+		} else if (Game::canLoad(saves[selectedSlot])) return E_LOAD0 + selectedSlot;
+		else playSound(SE::OW);
+
+		return E_NONE;
+
+	}
+
+	const int change = controls.release(C_RIGHT) - controls.release(C_LEFT);
+
+	if (change) {
+
+		if (option == 3) adjustVolume(true, change * 2);
+		if (option == 4) adjustVolume(false, change * 2);
+		if ((option == 5) && !multiplayer) toggleSlowMotion();
+
+	}
+
+	return selected? select(menu, option): E_NONE;
+
+}
+
+
 /**
  * Process iteration.
  *
@@ -415,12 +641,11 @@ int Level::select (bool& menu, int option) {
  */
 int Level::loop (bool& menu, int& option, bool& message) {
 
-	int ret, x, y;
-
 	// Networking
+
 	if (multiplayer) {
 
-		ret = game->step(ticks);
+		const int ret = game->step(ticks);
 
 		if (ret < 0) return ret;
 
@@ -431,62 +656,59 @@ int Level::loop (bool& menu, int& option, bool& message) {
 	if (::loop(NORMAL_LOOP, paletteEffects, paused) == E_QUIT) return E_QUIT;
 
 
-	if (controls.release(C_ESCAPE)) {
+	if (menu) {
 
-		menu = !menu;
-		option = 0;
+		// Deal with menu controls
+
+		const int ret = menuInput(menu, option);
+
+		if (ret < 0) return ret;
+
+	} else {
+
+		if (controls.release(C_ESCAPE) || controls.wasCursorReleased()) {
+
+			menu = true;
+			menuPage = GAME_MENU;
+			option = 0;
+
+		}
+
+		if (controls.release(C_PAUSE)) message = !message;
+
+		if (!multiplayer && (game->getLevelType() == LT_JJ1)) {
+
+			const bool save = controls.releaseHotkey(SDLK_F6) || controls.releaseHotkey('s');
+			const bool load = controls.releaseHotkey(SDLK_F5) || controls.releaseHotkey('l');
+
+			if (save || load) {
+
+				menu = true;
+				openSlots(save);
+
+			}
+
+		}
 
 	}
 
-	if (controls.release(C_PAUSE)) message = !message;
+	// What is typed as the title of a saved game doesn't count
+
+	if (!menu || (menuPage != SAVE_TITLE)) {
+
+		if (controls.releaseHotkey('-')) adjustVolume(true, -1);
+		if (controls.releaseHotkey('=')) adjustVolume(true, 1);
+		if (controls.releaseHotkey('[')) adjustVolume(false, -1);
+		if (controls.releaseHotkey(']')) adjustVolume(false, 1);
+		if (controls.releaseHotkey('m')) toggleMusic();
+		if (!multiplayer && controls.releaseHotkey('t')) toggleSlowMotion();
+
+	}
 
 	if (controls.release(C_STATS)) {
 
 		if (!multiplayer) stats ^= S_SCREEN;
 		else stats = (stats + 1) & 3;
-
-	}
-
-	if (menu) {
-
-		// Deal with menu controls
-
-		if (controls.release(C_UP)) option = (option + nMenuOptions - 1) % nMenuOptions;
-
-		if (controls.release(C_DOWN)) option = (option + 1) % nMenuOptions;
-
-		if (controls.release(C_ENTER)) {
-
-			ret = select(menu, option);
-
-			if (ret < 0) return ret;
-
-		}
-
-		if (controls.getCursor(x, y)) {
-
-			x -= (canvasW >> 1) - 64;
-			y -= (canvasH >> 1) - 46;
-
-			if ((x >= 0) && (x < 120) && (y >= 0) && (y < 96)) {
-
-				option = y >> 4;
-
-				if (controls.wasCursorReleased()) {
-
-					ret = select(menu, option);
-
-					if (ret < 0) return ret;
-
-				}
-
-			} else if (controls.wasCursorReleased()) menu = false;
-
-		}
-
-	} else {
-
-		if (controls.wasCursorReleased()) menu = true;
 
 	}
 

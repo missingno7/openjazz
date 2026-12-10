@@ -30,6 +30,7 @@
 #include "loop.h"
 #include "util.h"
 #include "log.h"
+#include <algorithm>
 
 #if !OJ_SDL3
 	// Define some stuff to be SDL3 compatible
@@ -63,16 +64,16 @@
 	#define DEFAULT_KEY_RIGHT   (SDLK_RIGHT)
 #endif
 #ifndef DEFAULT_KEY_JUMP
-	#define DEFAULT_KEY_JUMP    (SDLK_SPACE)
+	#define DEFAULT_KEY_JUMP    (SDLK_LALT)
 #endif
 #ifndef DEFAULT_KEY_SWIM
-	#define DEFAULT_KEY_SWIM    (SDLK_SPACE)
+	#define DEFAULT_KEY_SWIM    (SDLK_LALT)
 #endif
 #ifndef DEFAULT_KEY_FIRE
-	#define DEFAULT_KEY_FIRE    (SDLK_LALT)
+	#define DEFAULT_KEY_FIRE    (SDLK_SPACE)
 #endif
 #ifndef DEFAULT_KEY_CHANGE
-	#define DEFAULT_KEY_CHANGE  (SDLK_RCTRL)
+	#define DEFAULT_KEY_CHANGE  (SDLK_LCTRL)
 #endif
 #ifndef DEFAULT_KEY_ENTER
 	#define DEFAULT_KEY_ENTER   (SDLK_RETURN)
@@ -465,6 +466,8 @@ int Controls::update (SDL_Event *event, LoopType type) {
 	switch (event->type) {
 #if OJ_SDL3
 		case SDL_EVENT_KEY_DOWN:
+			keyPresses.push_back(event->key.key);
+			inputActivity = true;
 			if (type == SET_KEY_LOOP) return event->key.key;
 
 			for (count = 0; count < CONTROLS; count++)
@@ -474,6 +477,8 @@ int Controls::update (SDL_Event *event, LoopType type) {
 			if (type == TYPING_LOOP) return event->key.key;
 #else
 		case SDL_KEYDOWN:
+			keyPresses.push_back(event->key.keysym.sym);
+			inputActivity = true;
 			if (type == SET_KEY_LOOP) return event->key.keysym.sym;
 
 			for (count = 0; count < CONTROLS; count++)
@@ -487,11 +492,13 @@ int Controls::update (SDL_Event *event, LoopType type) {
 
 #if OJ_SDL3
 		case SDL_EVENT_KEY_UP:
+			inputActivity = true;
 			for (count = 0; count < CONTROLS; count++)
 				if (event->key.key == (unsigned int)keys[count].key)
 					keys[count].pressed = false;
 #else
 		case SDL_KEYUP:
+			inputActivity = true;
 			for (count = 0; count < CONTROLS; count++)
 				if (event->key.keysym.sym == keys[count].key)
 					keys[count].pressed = false;
@@ -500,6 +507,7 @@ int Controls::update (SDL_Event *event, LoopType type) {
 			break;
 
 		case SDL_EVENT_JOYSTICK_BUTTON_DOWN:
+			inputActivity = true;
 			if (type == SET_JOYSTICK_LOOP) return JOYSTICKB | event->jbutton.button;
 
 			for (count = 0; count < CONTROLS; count++)
@@ -509,6 +517,7 @@ int Controls::update (SDL_Event *event, LoopType type) {
 			break;
 
 		case SDL_EVENT_JOYSTICK_BUTTON_UP:
+			inputActivity = true;
 			for (count = 0; count < CONTROLS; count++)
 				if (event->jbutton.button == buttons[count].button)
 					buttons[count].pressed = false;
@@ -516,6 +525,7 @@ int Controls::update (SDL_Event *event, LoopType type) {
 			break;
 
 		case SDL_EVENT_JOYSTICK_AXIS_MOTION:
+			inputActivity = true;
 			if (type == SET_JOYSTICK_LOOP) {
 
 				if (event->jaxis.value < -16384)
@@ -540,6 +550,7 @@ int Controls::update (SDL_Event *event, LoopType type) {
 			break;
 
 		case SDL_EVENT_JOYSTICK_HAT_MOTION:
+			inputActivity = true;
 			if (type == SET_JOYSTICK_LOOP) {
 
 				switch(event->jhat.value) {
@@ -567,12 +578,14 @@ int Controls::update (SDL_Event *event, LoopType type) {
 			break;
 
 		case SDL_EVENT_MOUSE_MOTION:
+			inputActivity = true;
 			if(event->motion.state & SDL_BUTTON_MASK(1))
 				setCursor(event->motion.x, event->motion.y, true);
 
 			break;
 
 		case SDL_EVENT_MOUSE_BUTTON_DOWN:
+			inputActivity = true;
 			if (event->button.button == SDL_BUTTON_LEFT) {
 
 				setCursor(event->button.x, event->button.y, true);
@@ -759,4 +772,41 @@ const char *Controls::getHatName (int control) {
 	default:
 		return "hat unknown";
 	}
+}
+
+
+/**
+ * Determine whether or not a key has been pressed, whatever it is used for. Each press is reported once.
+ *
+ * @param key The key
+ *
+ * @return Whether or not it has been pressed
+ */
+bool Controls::releaseKey (int key) {
+
+	auto found = std::find(keyPresses.begin(), keyPresses.end(), key);
+
+	if (found == keyPresses.end()) return false;
+
+	keyPresses.erase(found);
+
+	return true;
+
+}
+
+
+/**
+ * Determine whether or not a key has been pressed, unless the player uses it to control the game.
+ *
+ * @param key The key
+ *
+ * @return Whether or not it has been pressed
+ */
+bool Controls::releaseHotkey (int key) {
+
+	for (const auto& control: keys)
+		if (control.key == key) return false;
+
+	return releaseKey(key);
+
 }

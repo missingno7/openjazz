@@ -130,6 +130,30 @@ void JJ1BonusLevel::receive (unsigned char* /* buffer */) {
 }
 
 
+/**
+ * Get the number of collected gems.
+ *
+ * @return Number of gems
+ */
+int JJ1BonusLevel::getGems () const {
+
+	return sim->gems;
+
+}
+
+
+/**
+ * Get the time that is left.
+ *
+ * @return Time, in seconds
+ */
+int JJ1BonusLevel::getTimeLeft () const {
+
+	return sim->timeLeft;
+
+}
+
+
 // What the simulation wants to be heard and seen
 
 void JJ1BonusLevel::playSound (int sound) {

@@ -19,79 +19,223 @@
  *
  */
 
-
 #include "plasma.h"
 
-#include "SDL_wrapper.h"
-#include "level/level.h"
+#include "loop.h"
 #include "util.h"
-#include "io/gfx/video.h"
 
+#include <algorithm>
+#include <cmath>
+#include <ctime>
 
-/**
- * Create the plasma.
- */
-Plasma::Plasma(){
+namespace {
+	constexpr unsigned int seedMultiplier = 0x08088405u;
+	constexpr unsigned char noSavedPixel = 0xEF;
+	constexpr unsigned char snowColour = 0xF7;
 
-	p0=0;
-	p1=0;
-	p2=0;
-	p3=0;
-
-	//fSin, fCos: pi = 512
-	// -1024 < out < 1024
-}
-
-/**
- * Draw the plasma.
- *
- * @return Error code
- */
-int Plasma::draw(){
-	int x,y;
-
-	int w,h,pitch;
-	unsigned char *px;
-	unsigned char colour;
-
-	// draw plasma
-
-	SDL_LockSurface(canvas);
-
-	w 		= canvas->w;
-	h 		= canvas->h;
-	pitch 	= canvas->pitch;
-
-	px = static_cast<unsigned char*>(canvas->pixels);
-
-    int t1 = p0;
-    int t2 = p1;
-    for(y=0;y<h;y++){
-        int t3 = p2;
-        int t4 = p3;
-		unsigned int colb = (fCos(t1*4)<<3)+(fCos(t2*4)<<3)+(32<<10);
-        for(x=0;x<w;x++){
-
-			colour = ((colb+(fCos(t3*4)<<3)+(fCos(t4*4)<<3))>>10) & 0xF;
-
-            t3 += 3;
-            t4 += 2;
-
-            px[x] = colour;
-		}
-		// go to next row
-		px += pitch;
-        t1 += 2;
-        t2 += 1;
+	unsigned char readPixel(SDL_Surface* surface, int x, int y) {
+		const unsigned char* pixels = static_cast<const unsigned char*>(surface->pixels);
+		return pixels[y * surface->pitch + x];
 	}
 
-	p0 = p0 < 256 ? p0+1 : 1;
-	p1 = p1 < 256 ? p1+2 : 2;
-	p2 = p2 < 256 ? p2+3 : 3;
-	p3 = p3 < 256 ? p3+4 : 4;
+	void writePixel(SDL_Surface* surface, int x, int y, unsigned char colour) {
+		unsigned char* pixels = static_cast<unsigned char*>(surface->pixels);
+		pixels[y * surface->pitch + x] = colour;
+	}
 
-	SDL_UnlockSurface(canvas);
+	int clampColumn(int x) {
+		return x < 0 ? 0 : (x > 319 ? 319 : x);
+	}
 
-	return E_NONE;
+	int sineMul16(int phase) {
+		// SinMul(16, phase) uses the original signed 16-bit sine table.
+		return static_cast<int>(std::floor(std::lround(std::sin(phase * 2.0 * 3.14159265358979323846 / 1024) * 32767) * 32.0 / 65536));
+	}
+}
 
+Plasma::Plasma() : randomSeed(static_cast<unsigned int>(std::time(nullptr))),
+	frame(0), lastTick(~0u), holiday(false) {
+	reset(false);
+}
+
+unsigned int Plasma::randomValue(unsigned int limit) {
+	randomSeed = randomSeed * seedMultiplier + 1;
+	return static_cast<unsigned int>((static_cast<std::uint64_t>(randomSeed) * limit) >> 32);
+}
+
+void Plasma::seedDrop(int index, bool nearTop) {
+	Drop& drop = drops[index];
+	drop.y = static_cast<int>(randomValue(nearTop ? 10 : 190));
+	drop.baseX = static_cast<int>(randomValue(nearTop ? 256 : 255));
+	drop.state = static_cast<std::uint16_t>(randomValue(0x1000));
+	drop.saved = noSavedPixel;
+}
+
+void Plasma::reset(bool holidaySeason) {
+	holiday = holidaySeason;
+	frame = 0;
+	lastTick = ~0u;
+	const unsigned int textureOffset = randomValue(128);
+	std::array<std::int16_t, 1024> sinTable;
+	for (int i = 0; i < 1024; ++i)
+		sinTable[i] = static_cast<std::int16_t>(std::lround(std::sin(2.0 * 3.14159265358979323846 * i / 1024.0) * 32767.0));
+
+	for (int y = -128; y < 128; ++y) {
+		const int rowTerm = sinTable[(y * 16 + 256) & 1023];
+		const int absY = std::abs(y) >> 1;
+		for (int x = -128; x < 128; ++x) {
+			const int absX = std::abs(x) >> 1;
+			const int sum = sinTable[(absX * absY) & 1023] + rowTerm + sinTable[(x * 16) & 1023];
+			const std::int16_t wrapped = static_cast<std::int16_t>(static_cast<std::uint16_t>(sum));
+			const int offset = (textureOffset + (x + 128) * 256 + (y + 128)) & 0xFFFF;
+			texture[offset] = static_cast<unsigned char>(wrapped / 4096);
+		}
+	}
+
+	if (holiday)
+		for (int i = 0; i < 512; ++i) seedDrop(i, false);
+}
+
+void Plasma::draw(SDL_Surface* screen, SDL_Surface* background, int xOffset, int yOffset) {
+	const unsigned int tick = static_cast<unsigned int>((static_cast<std::uint64_t>(globalTicks) * 70) / 1000);
+	if (tick == lastTick) return;
+	lastTick = tick;
+
+	const double f = static_cast<double>(frame);
+	const int x1 = static_cast<int>(std::lround(48.0 + 48.0 * std::cos(f / 256.0)));
+	const int y1 = static_cast<int>(std::lround(48.0 + 47.0 * std::sin(f / 192.0)));
+	const int x2 = static_cast<int>(std::lround(48.0 + 48.0 * std::sin(f / 144.0)));
+	const int y2 = static_cast<int>(std::lround(48.0 + 47.0 * std::cos(f / 128.0)));
+
+	if (SDL_MUSTLOCK(screen)) SDL_LockSurface(screen);
+	unsigned char* pixels = static_cast<unsigned char*>(screen->pixels);
+	for (int row = 0; row < 100; ++row) {
+		const int screenY = yOffset + 2 * row + (frame & 1);
+		unsigned char* line = pixels + screenY * screen->pitch + xOffset;
+		for (int pair = 0; pair < 160; ++pair) {
+			const int sourceY = 2 * row + (frame & 1);
+			const unsigned char* mask = static_cast<const unsigned char*>(background->pixels) + sourceY * background->pitch;
+			const unsigned int oldPair = mask[pair * 2] | (static_cast<unsigned int>(mask[pair * 2 + 1]) << 8);
+			if (oldPair > 0x0F0F) continue;
+
+			const int source1 = ((y1 + row) * 256 + x1 + pair) & 0xFFFF;
+			const int source2 = ((y2 + row) * 256 + x2 + pair) & 0xFFFF;
+			const unsigned char colour = static_cast<unsigned char>((texture[source1] + texture[source2]) & 15);
+			line[pair * 2] = colour;
+			line[pair * 2 + 1] = colour;
+		}
+	}
+	if (SDL_MUSTLOCK(screen)) SDL_UnlockSurface(screen);
+
+	++frame;
+	if (holiday) stepDrops(screen, background, xOffset, yOffset);
+}
+
+void Plasma::restoreDrops(SDL_Surface* screen, int xOffset, int yOffset) {
+	if (!holiday) return;
+	if (SDL_MUSTLOCK(screen)) SDL_LockSurface(screen);
+	for (int i = 0; i < 512; ++i) {
+		Drop& drop = drops[i];
+		if (i < 256 && drop.state >= 0x4000) {
+			const int x = drop.state & 0x3FFF;
+			if (drop.y * 320 + x >= 0xF8BE || drop.y > 198) {
+				seedDrop(i, true);
+				continue;
+			}
+			if (drop.saved != noSavedPixel && readPixel(screen, xOffset + x, yOffset + drop.y) == snowColour)
+				writePixel(screen, xOffset + x, yOffset + drop.y, drop.saved);
+		} else {
+			const int x = clampColumn(drop.baseX + (drop.baseX >> 2) + sineMul16(drop.state & 0x3FF));
+			const int pos = drop.y * 320 + x;
+			if (pos < 0xF9FF && drop.saved != noSavedPixel && readPixel(screen, xOffset + x, yOffset + drop.y) == snowColour)
+				writePixel(screen, xOffset + x, yOffset + drop.y, drop.saved);
+		}
+		seedDrop(i, false);
+	}
+	if (SDL_MUSTLOCK(screen)) SDL_UnlockSurface(screen);
+}
+
+void Plasma::stepDrops(SDL_Surface* screen, SDL_Surface* background, int xOffset, int yOffset) {
+	if (SDL_MUSTLOCK(screen)) SDL_LockSurface(screen);
+	if (SDL_MUSTLOCK(background)) SDL_LockSurface(background);
+
+	auto splat = [&](int x, int y) {
+		if (readPixel(screen, xOffset + x, yOffset + y) >= 0x10) return;
+		writePixel(screen, xOffset + x, yOffset + y, snowColour);
+		if (readPixel(background, x, y) < 0x10)
+			writePixel(background, x, y, snowColour);
+	};
+
+	for (int i = 0; i < 512; ++i) {
+		Drop& drop = drops[i];
+		int y = drop.y;
+		const std::uint16_t state = drop.state;
+
+		if (i < 256 && state >= 0x4000) {
+			int x = state & 0x3FFF;
+			const int pos = y * 320 + x;
+			if (pos >= 0xF8BE || y > 198 || x > 319) {
+				seedDrop(i, true);
+				continue;
+			}
+			if (drop.saved != noSavedPixel && readPixel(screen, xOffset + x, yOffset + y) == snowColour)
+				writePixel(screen, xOffset + x, yOffset + y, drop.saved);
+
+			if (readPixel(screen, xOffset + x, yOffset + y + 1) < 0x10) {
+				++y;
+			} else if (x > 0 && readPixel(screen, xOffset + x - 1, yOffset + y + 1) < 0x10) {
+				--x;
+				++y;
+			} else if (x < 319 && readPixel(screen, xOffset + x + 1, yOffset + y + 1) < 0x10) {
+				++x;
+				++y;
+			} else {
+				splat(x, y);
+				seedDrop(i, true);
+				continue;
+			}
+
+			if (y == 199) {
+				splat(x, y);
+				seedDrop(i, true);
+				continue;
+			}
+			drop.saved = readPixel(screen, xOffset + x, yOffset + y);
+			writePixel(screen, xOffset + x, yOffset + y, snowColour);
+			drop.state = static_cast<std::uint16_t>(x + 0x4000);
+			drop.y = y;
+			continue;
+		}
+
+		const int x = drop.baseX + (drop.baseX >> 2);
+		const int phase = state & 0x3FF;
+		const int amplitude = ((state >> 10) & 0xF) - 8;
+		const int currentX = clampColumn(x + sineMul16(phase));
+		const int pos = y * 320 + currentX;
+		if (pos < 0xF9FF && drop.saved != noSavedPixel &&
+			readPixel(screen, xOffset + currentX, yOffset + y) == snowColour)
+			writePixel(screen, xOffset + currentX, yOffset + y, drop.saved);
+
+		drop.state = static_cast<std::uint16_t>(((phase + amplitude) & 0x3FF) + ((amplitude + 8) << 10));
+		const int nextX = clampColumn(x + sineMul16(drop.state & 0x3FF));
+		y += i > 255 ? 2 : 1;
+		const int nextPos = y * 320 + nextX;
+		if (y > 199) {
+			seedDrop(i, true);
+			continue;
+		}
+		if (nextPos < 0xF9FF) {
+			const unsigned char below = readPixel(screen, xOffset + nextX, yOffset + y);
+			if (i < 256 && below > 15) {
+				drop.state = static_cast<std::uint16_t>(nextX + 0x4000);
+			} else {
+				drop.saved = below;
+				writePixel(screen, xOffset + nextX, yOffset + y, snowColour);
+			}
+		}
+		drop.y = y;
+	}
+
+	if (SDL_MUSTLOCK(background)) SDL_UnlockSurface(background);
+	if (SDL_MUSTLOCK(screen)) SDL_UnlockSurface(screen);
 }

@@ -545,6 +545,7 @@ int loop (LoopType type, PaletteEffect* paletteEffects, bool effectsStopped) {
 
 
 	// Process system events
+	controls.beginLoop();
 	while (SDL_PollEvent(&event)) {
 
 		if (event.type == SDL_EVENT_QUIT) return E_QUIT;

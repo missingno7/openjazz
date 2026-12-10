@@ -12,11 +12,13 @@
  * the GNU General Public License, version 2.0
  *
  * @par Description:
- * Deals with the running of the menus used save and load a game.
+ * Deals with the running of the menu used to load a game.
  *
  */
 
 #include "menu.h"
+#include "game/game.h"
+#include "jj1menu.h"
 
 #include "io/controls.h"
 #include "io/gfx/font.h"
@@ -27,23 +29,29 @@
 #include "util.h"
 #include <memory>
 
-int FileMenu::run (bool forSaving, bool showCustom) {
+/**
+ * Let the player choose a saved game.
+ *
+ * @return Its number, 4 for a custom level, or an error code
+ */
+int FileMenu::run () {
+
 	int x, y;
 	int chosen = 0;
-	std::unique_ptr<JJ1Save> save[4];
-	int options = showCustom ? 5 : 4;
+	JJ1Save save[4];
+	constexpr int options = 5;
 
 	// load save games
 
 	for (int i = 0; i < 4; i++)
-		save[i] = JJ1Save::fromSlot(i);
+		save[i].load(i);
 
-	const char *loadGameOptions[5] = { save[0]->getName(), save[1]->getName(),
-		save[2]->getName(), save[3]->getName(), "custom"};
+	const char *loadGameOptions[5] = { save[0].getName(), save[1].getName(),
+		save[2].getName(), save[3].getName(), "custom"};
 
 	auto fileChosen = [&]() -> bool {
-		if (chosen < 4 && !forSaving) {
-			if(!save[chosen]->isValid()) {
+		if (chosen < 4) {
+			if(!Game::canLoad(save[chosen])) {
 				playSound(SE::WAIT);
 
 				return false;
@@ -65,8 +73,10 @@ int FileMenu::run (bool forSaving, bool showCustom) {
 		if (controls.release(C_UP)) chosen = (chosen + options - 1) % options;
 
 		if (controls.release(C_DOWN)) chosen = (chosen + 1) % options;
+		if (controls.releaseKey(SDLK_HOME)) chosen = 0;
+		if (controls.releaseKey(SDLK_END)) chosen = options - 1;
 
-		if (controls.release(C_ENTER)) {
+		if (jj1menu::accept()) {
 			if(fileChosen())
 				return chosen;
 		}
@@ -94,7 +104,7 @@ int FileMenu::run (bool forSaving, bool showCustom) {
 
 		video.clearScreen(0);
 
-		fontmn2->showString(forSaving ? "SAVE GAME" : "LOAD GAME", canvasW >> 1, (canvasH >> 1) - (options << 3) - 32, alignX::Center);
+		fontmn2->showString("LOAD GAME", canvasW >> 1, (canvasH >> 1) - (options << 3) - 32, alignX::Center);
 
 		for (int i = 0; i < options; i++) {
 

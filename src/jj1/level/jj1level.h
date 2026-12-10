@@ -82,7 +82,6 @@ class JJ1Level : public Level, private jj1::SimOutput {
 		void start ();
 		void pass (const jj1::Controls& controls);
 		int  fadeOut ();
-		bool handleSave (int slot) override;
 
 	public:
 		JJ1Level (Game* owner, const char* fileName, bool multi);
