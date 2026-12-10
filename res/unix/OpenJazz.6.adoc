@@ -89,7 +89,22 @@ _openjazz.log_::
 |kbd:[1-5]       |Switch weapon to Blaster, Toaster, Missile, Bouncer or TNT
                   respectively. If the desired weapon is not available,
                   try next.
+
+|kbd:[F5] or kbd:[L] |Load a game
+
+|kbd:[F6] or kbd:[S] |Save the game
+
+|kbd:[M]         |Turn the music on or off
+
+|kbd:[-] and kbd:[=] |Change the volume of the music
+
+|kbd:[&#91;] and kbd:[&#93;] |Change the volume of the sound effects
+
+|kbd:[T]         |Turn slow motion on or off
 |===
+
+Those letters and volume keys have no such effect if they are configured as
+controls.
 
 *Configurable Controls*::
   These are configurable via the "setup options" menu. Default settings:
@@ -98,14 +113,14 @@ _openjazz.log_::
 |Key(s)          |Purpose
 
 |kbd:[Left arrow] and kbd:[Right arrow] |Move left and right
-|kbd:[Space bar]                        |Jump/Swim upwards
-|kbd:[left Alt]                         |Shoot
-|kbd:[right Ctrl]                       |Change weapon
+|kbd:[left Alt]                         |Jump/Swim upwards
+|kbd:[Space bar]                        |Shoot
+|kbd:[left Ctrl]                        |Change weapon
 |===
 
-IMPORTANT: Under Windows the Jump and Shoot keys are moved to the right to
-avoid opening the window context menu. That means kbd:[Space bar] => Shoot and
-kbd:[right Alt] => Jump/Swim upwards. Other platforms may have other defaults.
+IMPORTANT: Under Windows, kbd:[right Alt] is the key to jump and swim upwards,
+to avoid opening the window context menu. Other platforms may have other
+defaults.
 
 *Game Controllers*::
   Most game controllers and joysticks that SDL recognizes can be used. +

@@ -44,6 +44,18 @@ original draws at its own pace, so a picture it displays may be incomplete. Here
 
 An episode has got three stages. The next one is remembered by the simulation of the levels, as `bonusMap`.
 
+## Views
+
+`JJ1LevelView` and `JJ1BonusView` draw what a simulation describes, once per pass, using the original's palette effects and
+order. `src/jj1/level/jj1levelpanel` is the status panel. Views keep state of their own only for what is visible (palette
+animations, fades), and the simulations never ask them anything.
+
+## Sound
+
+There are four voices, which are used in turn, whatever is playing. Where a sound comes from determines its panning. Each
+episode may have its own `SOUNDS.00n`: an offset below zero in it refers to a sound in `SOUNDS.000`. Music slows down and
+speeds up with the tempo of the song, and music and sounds fade while a level ends.
+
 ## Compatibility decisions
 
 Reproduced, because players notice: enemies' reappearance depending on distance and number of actors, the actor limit and
@@ -56,11 +68,24 @@ Not reproduced: crashes and memory corruption (a 17th destructible tile in the v
 animations), timing that depends on the speed of the computer or the disk, and effects that only a keyboard driver had
 (one-shot keys act when pressed).
 
+Different on purpose:
+- A loaded game shows the number of worlds that has been saved. The original adds one, unless the same world was being
+  played already.
+- The original's detail setting is replaced by OpenJazz's setup options.
+- Keys which the player uses to control the game don't save, load, or change the volume at the same time.
+- Bonus stages that are missing are skipped.
+
+Saved games and `HISCORES` have the original's format. As in the original, a loaded level starts from its beginning, with
+three lives and no score, and leaving a bonus stage does not end the game.
+
 ## Verification
 
 `OpenJazz --macro <recording> --trace <file> <game directory>` plays a recording in the format of the original's `MACRO.n`
 files and writes the state after every pass as CSV. The columns carry the names of the original's variables. Recordings made
 with the original, 78 levels and some special situations, are the reference: every column of every pass has to agree.
+
+Pictures have been compared, too: at the same pass of the same recording, views of levels match those of the original except
+for one or two pixels at the water's surface in some levels.
 
 The same goes for recordings of bonus stages, of which there are nine. Their score and random seed never change, and are
 left out.
