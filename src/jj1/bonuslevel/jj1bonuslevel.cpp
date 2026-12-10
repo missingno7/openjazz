@@ -179,7 +179,7 @@ int JJ1BonusLevel::getPasses () const {
 
 	if (paused) return 0;
 
-	const double rate = jj1::PASS_RATE / (setup.slowMotion? 2000.0: 1000.0);
+	const double rate = jj1::passRate(sim->difficulty) / (setup.slowMotion? 2000.0: 1000.0);
 
 	return static_cast<int>(ticks * rate) - static_cast<int>(steps);
 

@@ -69,6 +69,7 @@ class BonusSim {
 		std::string sounds[SOUNDS];
 		uint16_t    soundRates[SOUNDS];
 		int         gemsGoal; ///< Number of gems to collect
+		int         difficulty;
 
 		// State, to be read only
 
@@ -112,8 +113,6 @@ class BonusSim {
 			uint8_t sound;
 
 		};
-
-		int difficulty;
 
 		std::array<uint8_t, 256 * 256> mapEvents; ///< By rows
 		AnimDef anims[32];

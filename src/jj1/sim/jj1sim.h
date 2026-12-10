@@ -58,10 +58,13 @@ constexpr int NO_WORLD = -1;
 constexpr int SPARK_ANIM = 0x79; ///< The usual explosion
 constexpr int16_t WATER_BELOW = 0x7FF; ///< Higher water lines mean there is no water
 
-/// Passes per second
-constexpr double PASS_RATE = 25175000.0 / (800.0 * 527.0);
-
 enum Difficulty { EASY = 0, NORMAL, HARD, TURBO };
+
+/// Passes per second, which are the refresh rates of the original's screen modes
+constexpr double PASS_RATE = 25175000.0 / (800.0 * 527.0);
+constexpr double TURBO_PASS_RATE = 25175000.0 / (800.0 * 449.0);
+
+constexpr double passRate (int difficulty) { return (difficulty == TURBO)? TURBO_PASS_RATE: PASS_RATE; }
 
 enum Weapon {
 
