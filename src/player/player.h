@@ -75,7 +75,6 @@ enum PlayerColour {
 
 class Anim;
 class JJ1LevelPlayer;
-class JJ1BonusLevelPlayer;
 #ifdef ENABLE_JJ2
 class JJ2LevelPlayer;
 #endif
@@ -115,7 +114,6 @@ class Player {
 
 		void                 createLevelPlayer      (LevelType levelType, Anim** anims, Anim** flippedAnims, unsigned char x, unsigned char y);
 		LevelPlayer*         getLevelPlayer         ();
-		JJ1BonusLevelPlayer* getJJ1BonusLevelPlayer ();
 		JJ1LevelPlayer*      getJJ1LevelPlayer      ();
 #ifdef ENABLE_JJ2
 		JJ2LevelPlayer*      getJJ2LevelPlayer      ();

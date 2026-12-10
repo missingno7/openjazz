@@ -59,7 +59,7 @@ JJ1DemoLevel::JJ1DemoLevel (Game* owner, const char* fileName) :
 	File file(fileName, PATH_TYPE_GAME);
 
 	// Check this is a normal level
-	if (file.loadShort() == 0) throw E_DEMOTYPE;
+	if (file.loadShort() != jj1::NO_BONUS) throw E_DEMOTYPE;
 
 	// Level file to load
 	const int number = file.loadShort(9);

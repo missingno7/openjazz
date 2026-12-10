@@ -125,6 +125,8 @@ struct Controls {
 /// Recorded input
 enum MacroBits { MACRO_FIRE = 0x10, MACRO_SWAP = 0x20, MACRO_JUMP = 0x40, MACRO_END = 0x80 };
 
+constexpr int NO_BONUS = 0xFFFF; ///< What recordings of levels have instead of the number of a bonus stage
+
 
 /**
  * Receives what a simulation wants to be heard or done to the display. The default is to ignore everything.
@@ -295,6 +297,7 @@ class Sim {
 		int      difficulty = NORMAL;
 		int32_t  score = 0; ///< In tens of points
 		int16_t  lives = 3; ///< -1 = game over
+		int      bonusMap = -1; ///< Number of the next bonus stage, if there has been one before
 		int      worldCount = 0; ///< Worlds visited
 		int      lastWorld = NO_WORLD; ///< World of the previous level
 		bool     newWorld = false; ///< Whether the level is in a world other than that of the previous level
@@ -419,6 +422,7 @@ class Sim {
 		void startMacro (const uint8_t* data, int length, int initialX);
 		bool isMacroPlaying () const { return macro; }
 		void pass (const Controls& controls);
+		static int sine (int angle);
 		bool isEnding () const { return levelEndTimer > 0; }
 		bool isOver () const { return levelEndTimer > 0x40; }
 

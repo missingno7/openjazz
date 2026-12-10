@@ -38,12 +38,13 @@ constexpr int SHOT_SOUND_COL = 0x14;
 
 
 /**
- * Multiply by a sine, rounding down.
+ * Look up a sine.
  *
- * @param radius Factor
  * @param angle Angle, 1024 = full circle
+ *
+ * @return Sine, 32767 = 1
  */
-int Sim::sinMul (int radius, int angle) {
+int Sim::sine (int angle) {
 
 	static const std::vector<int16_t> sines = [] {
 
@@ -56,7 +57,20 @@ int Sim::sinMul (int radius, int angle) {
 
 	} ();
 
-	return (static_cast<int16_t>(radius * 2) * sines[angle & 1023]) >> 16;
+	return sines[angle & 1023];
+
+}
+
+
+/**
+ * Multiply by a sine, rounding down.
+ *
+ * @param radius Factor
+ * @param angle Angle, 1024 = full circle
+ */
+int Sim::sinMul (int radius, int angle) {
+
+	return (static_cast<int16_t>(radius * 2) * sine(angle)) >> 16;
 
 }
 

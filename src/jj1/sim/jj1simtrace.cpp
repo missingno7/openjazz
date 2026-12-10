@@ -19,6 +19,8 @@
 
 #include "jj1sim.h"
 
+#include "jj1/bonuslevel/jj1bonussim.h"
+
 #include "io/file.h"
 #include "types.h"
 #include "util.h"
@@ -52,6 +54,10 @@ int Sim::traceMacro (const char* macroFileName, const char* traceFileName) {
 	fclose(file);
 
 	if (length < 0) return E_FILE;
+
+	const int bonusMap = data[0] | (data[1] << 8);
+
+	if (bonusMap != NO_BONUS) return BonusSim::traceMacro(data + HEADER, length, bonusMap, data[6] & 3, traceFileName);
 
 	Sim sim;
 

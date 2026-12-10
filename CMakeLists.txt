@@ -86,8 +86,10 @@ set(OJ_SOURCES
 	src/jj1/jj1episodeutils.h
 	src/jj1/bonuslevel/jj1bonuslevel.cpp
 	src/jj1/bonuslevel/jj1bonuslevel.h
-	src/jj1/bonuslevel/jj1bonuslevelplayer.cpp
-	src/jj1/bonuslevel/jj1bonuslevelplayer.h
+	src/jj1/bonuslevel/jj1bonussim.cpp
+	src/jj1/bonuslevel/jj1bonussim.h
+	src/jj1/bonuslevel/jj1bonusview.cpp
+	src/jj1/bonuslevel/jj1bonusview.h
 	src/jj1/level//jj1levelplayer.cpp
 	src/jj1/level//jj1levelplayer.h
 	src/jj1/level/jj1demolevel.cpp

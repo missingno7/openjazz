@@ -1,4 +1,3 @@
-
 /**
  *
  * @file jj1bonuslevel.h
@@ -21,79 +20,47 @@
 #ifndef _BONUS_H
 #define _BONUS_H
 
-#include "io/gfx/anim.h"
+
+#include "jj1/sim/jj1sim.h"
 #include "level/level.h"
 
-
-// Constants
-
-// General
-#define BLW    256 /* Bonus level width */
-#define BLH    256 /* Bonus level height */
-#define BANIMS  32
-#define BEVENTS 16
-#define BSOUNDS 16
-
-#define T_BONUS_END 2000
+#include <memory>
 
 
-// Datatype
+namespace jj1 {
 
-/// JJ1 bonus level grid element
-typedef struct {
+class BonusSim;
 
-	unsigned char tile;  ///< Indexes the tile set
-	unsigned char event; ///< Event type
+} // namespace jj1
 
-} JJ1BonusLevelGridElement;
+class JJ1BonusView;
 
-/// JJ1 bonus level event type
-typedef struct {
-
-	unsigned char anim; ///< Index of animation
-	unsigned char type; ///< Type: time, gem, pole-bounce, exit, hand-bounce
-	unsigned char passable; ///< Whether Jazz bounces back
-	unsigned char used; ///< Whether this is a real event
-	SE::Type      sound; ///< The sound played on the appropriate trigger
-
-} JJ1BonusEventType;
-
-// Classes
-
-class Font;
-
-/// JJ1 bonus level
-class JJ1BonusLevel : public Level {
+/// JJ1 bonus level: makes a bonus stage and its view playable
+class JJ1BonusLevel : public Level, private jj1::SimOutput {
 
 	private:
-		SDL_Surface*             tileSet; ///< Tile images
-		SDL_Surface*             background; ///< Background image
-		Font*                    font; ///< On-screen message font
-		Sprite*                  spriteSet; ///< Sprite images
-		Anim                     animSet[BANIMS]; ///< Animations
-		JJ1BonusEventType        eventSet[BEVENTS]; ///< Event types
-		JJ1BonusLevelGridElement grid[BLH][BLW]; ///< Level grid
-		char                     mask[60][64]; ///< Tile masks (at most 60 tiles, all with 8 * 8 masks)
-		fixed                    direction; ///< Player's direction
+		std::unique_ptr<jj1::BonusSim> sim;
+		std::unique_ptr<JJ1BonusView>  view;
 
-		JJ1BonusLevel(const JJ1BonusLevel&); // non construction-copyable
-		JJ1BonusLevel& operator=(const JJ1BonusLevel&); // non copyable
+		bool demo; ///< Whether or not recorded input is being played
 
-		int  loadSprites ();
-		int  loadTiles   (char* fileName);
-		bool isEvent     (fixed x, fixed y);
-		int  step        ();
-		void draw        ();
+		void showTitle (int mapNo);
+		jj1::Controls getControls ();
+		int  getPasses () const;
+		int  demoLoop  ();
+		int  pause     ();
+		int  fadeOut   ();
+
+		void playSound (int sound) override;
+		void fadeTo    (int steps, int red, int green, int blue) override;
 
 	public:
-		JJ1BonusLevel  (Game* owner, char* fileName, bool multi);
+		JJ1BonusLevel (Game* owner, const char* fileName);
 		~JJ1BonusLevel () override;
 
-		bool checkMask (fixed x, fixed y);
-		void receive   (unsigned char* buffer) override;
-		int  play      ();
+		int  play    ();
+		void receive (unsigned char* buffer) override;
 
 };
 
 #endif
-

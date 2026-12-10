@@ -35,6 +35,15 @@ not change the simulation, and nothing may change the simulation but `pass()` an
 - `Sim` is used for a whole game, because some of its state survives from one level to the next.
 - Data read from the level file has the file's layout. Bad references within it lead to harmless defaults.
 
+## Bonus stages
+
+`BonusSim` and `JJ1BonusView` do the same for bonus stages, which have nothing in common with levels except for the sine
+table, the input and the way output is announced. As in the original, a stage is drawn on two screens in turn, because some
+things that are visible for a moment (the message leaving the view, objects in front of the sky) result from that. The
+original draws at its own pace, so a picture it displays may be incomplete. Here, all of it is drawn in every pass.
+
+An episode has got three stages. The next one is remembered by the simulation of the levels, as `bonusMap`.
+
 ## Compatibility decisions
 
 Reproduced, because players notice: enemies' reappearance depending on distance and number of actors, the actor limit and
@@ -52,3 +61,6 @@ animations), timing that depends on the speed of the computer or the disk, and e
 `OpenJazz --macro <recording> --trace <file> <game directory>` plays a recording in the format of the original's `MACRO.n`
 files and writes the state after every pass as CSV. The columns carry the names of the original's variables. Recordings made
 with the original, 78 levels and some special situations, are the reference: every column of every pass has to agree.
+
+The same goes for recordings of bonus stages, of which there are nine. Their score and random seed never change, and are
+left out.

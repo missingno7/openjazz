@@ -27,7 +27,6 @@
  */
 
 
-#include "jj1/bonuslevel/jj1bonuslevelplayer.h"
 #include "jj1/level/jj1levelplayer.h"
 #ifdef ENABLE_JJ2
 #include "jj2/level/jj2levelplayer.h"
@@ -170,7 +169,10 @@ void Player::createLevelPlayer (LevelType levelType, Anim** anims,
 	Anim** flippedAnims, unsigned char x, unsigned char y) {
 
 #ifndef ENABLE_JJ2
+	(void)anims;
 	(void)flippedAnims;
+	(void)x;
+	(void)y;
 #endif
 
 	if (levelPlayer) {
@@ -192,7 +194,8 @@ void Player::createLevelPlayer (LevelType levelType, Anim** anims,
 
 		case LT_JJ1BONUS:
 
-			levelPlayer = new JJ1BonusLevelPlayer(this, anims, x, y, flockSize);
+			// Bonus levels have nothing to do with players
+			levelPlayer = nullptr;
 
 			break;
 
@@ -245,20 +248,6 @@ unsigned char * Player::getCols () {
 char * Player::getName () {
 
 	return name;
-
-}
-
-
-/**
- * Get the player's JJ1 bonus level player.
- *
- * @return The JJ1 bonus level player
- */
-JJ1BonusLevelPlayer* Player::getJJ1BonusLevelPlayer () {
-
-	assert(levelPlayerType == LT_JJ1BONUS);
-
-	return static_cast<JJ1BonusLevelPlayer*>(levelPlayer);
 
 }
 

@@ -26,6 +26,7 @@
 #include "game.h"
 #include "gamemode.h"
 
+#include "io/file.h"
 #include "io/gfx/video.h"
 #include "io/sound.h"
 #include "jj1/bonuslevel/jj1bonuslevel.h"
@@ -205,7 +206,7 @@ int Game::playLevel (char* fileName, bool intro, bool checkpoint) {
 
 	multiplayer = (mode->getMode() != M_SINGLE);
 
-	if (isFileType(fileName, "macro", 5)) {
+	if (isFileType(fileName, "macro", 5) && (levelType == LT_JJ1)) {
 
 		// Load and play the level
 
@@ -230,7 +231,7 @@ int Game::playLevel (char* fileName, bool intro, bool checkpoint) {
 
 		try {
 
-			baseLevel = bonus = new JJ1BonusLevel(this, fileName, multiplayer);
+			baseLevel = bonus = new JJ1BonusLevel(this, fileName);
 
 		} catch (int e) {
 
@@ -336,6 +337,23 @@ LevelType Game::getLevelType (const char* fileName) {
 	if ((length > 4) && isFileType(fileName + length - 4, ".j2l", 4)) return LT_JJ2;
 #endif
 	if (isFileType(fileName, "bonusmap", 8)) return LT_JJ1BONUS;
+
+	if (isFileType(fileName, "macro", 5)) {
+
+		try {
+
+			File file(fileName, PATH_TYPE_GAME);
+
+			if (file.loadShort() != jj1::NO_BONUS) return LT_JJ1BONUS;
+
+		} catch (int e) {
+
+			// The file will be missed when it is to be played
+
+		}
+
+	}
+
 	return LT_JJ1;
 
 }

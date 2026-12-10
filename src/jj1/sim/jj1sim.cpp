@@ -109,6 +109,7 @@ void Sim::newGame () {
 
 	worldCount = 0;
 	lastWorld = NO_WORLD;
+	bonusMap = -1;
 	resetPlayer();
 
 }

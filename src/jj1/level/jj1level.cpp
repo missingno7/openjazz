@@ -637,13 +637,22 @@ int JJ1Level::fadeOut () {
  */
 int JJ1Level::playBonus () {
 
-	std::unique_ptr<char[]> fileName(createFileName("BONUSMAP", worldToEpisode(sim.level.world)));
+	// Each episode has got three of them
+
+	if (sim.bonusMap < 0) sim.bonusMap = worldToEpisode(sim.level.world) * 3;
+
+	std::unique_ptr<char[]> fileName(createFileName("BONUSMAP", sim.bonusMap));
 
 	const int ret = game->playLevel(fileName.get());
 
-	if (ret == WON) sim.lives++;
+	if (ret != WON) return ret;
 
-	return ret;
+	sim.lives++;
+	sim.bonusMap++;
+
+	localPlayer->getJJ1LevelPlayer()->update(sim);
+
+	return (playScene("BONUS.0SC") == E_QUIT)? E_QUIT: WON;
 
 }
 
