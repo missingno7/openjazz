@@ -143,7 +143,7 @@ int Sim::startLevel (const char* fileName, int pathType) {
 	std::copy(level.map.begin(), level.map.end(), map);
 
 	// Plain backgrounds have no areas without sky
-	if (level.theme == 0)
+	if (level.theme == THEME_PLAIN)
 		for (uint16_t& tile: map) tile &= 0x7FFF;
 
 	memcpy(blockMask, level.blockMask, sizeof(blockMask));

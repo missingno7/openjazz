@@ -416,6 +416,12 @@ class Sim {
 		bool isMacroPlaying () const { return macro; }
 		void pass (const Controls& controls);
 		bool isOver () const { return levelEndTimer > 0x40; }
+
+		/// Whether or not any part of the view is under water
+		bool isWaterInView () const { return level.hasWater() && (scrollY + VIEW_ROWS >= waterLevel); }
+
+		/// Brightness (0 - 255) at the depth of the view, in deep water
+		int  getWaterLight () const { return (scrollY - waterLevel > 510)? 0: 255 - ((scrollY - waterLevel) / 2); }
 		void cheat (Cheat number);
 		void endLevel (LevelResult newResult, int timer);
 		int  random (int range);

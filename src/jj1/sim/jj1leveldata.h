@@ -313,6 +313,24 @@ struct EventDef {
 static_assert(sizeof(EventDef) == 32, "EventDef must match the level file");
 
 
+/// Background of a level (LevelData::theme)
+enum Theme {
+
+	THEME_PLAIN = 0,
+	THEME_DARK_BLOCKS = 1, ///< Some tiles have no sky
+	THEME_SKY = 2, ///< Sky with a scrolling gradient. Some tiles have no sky
+	THEME_BLUE_WATER = 3,
+	THEME_GREEN_WATER = 4,
+	THEME_NEGATIVE_WATER = 5,
+	THEME_VIOLET_WATER = 6,
+	THEME_YELLOW_WATER = 7,
+	THEME_PATTERN = 8, ///< Background of moving colours
+	THEME_DIAGONAL = 9,
+	THEME_CYCLING = 10,
+	THEME_DEEP_WATER = 11 ///< THEME_BLUE_WATER, darker with depth
+
+};
+
 /// How a shot type's entries are used (ShotType::pattern)
 enum ShotPattern {
 
@@ -419,7 +437,16 @@ struct LevelData {
 	 */
 	bool hasWater () const {
 
-		return ((theme >= 3) && (theme <= 7)) || (theme == 11);
+		return ((theme >= THEME_BLUE_WATER) && (theme <= THEME_YELLOW_WATER)) || (theme == THEME_DEEP_WATER);
+
+	}
+
+	/**
+	 * Number of rows of sky above the water.
+	 */
+	int getSkyRows () const {
+
+		return (waterLevel > 167)? waterLevel - 167: 0;
 
 	}
 
