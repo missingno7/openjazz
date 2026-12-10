@@ -1,79 +1,181 @@
+<p align="center">
+  <img src="doc/images/banner.svg" alt="OpenJazz Fidelity: Jazz Jackrabbit (1994), frame by frame" width="100%">
+</p>
 
-# ![OJ Logo][logo] OpenJazz
+<p align="center">
+  <b>A fork of <a href="https://github.com/AlisterT/openjazz">OpenJazz</a> that plays like the original DOS game, and checks itself against it.</b><br>
+  Native C++, with no emulator. Widescreen and network play still work.
+</p>
 
-## About
+<p align="center">
+  <img alt="Reference recordings: 100 of 100 match" src="https://img.shields.io/badge/reference_recordings-100_of_100_match-2ea44f?style=flat-square">
+  <img alt="Modelled on Jazz Jackrabbit 1.3" src="https://img.shields.io/badge/modelled_on-Jazz_Jackrabbit_1.3-3b82f6?style=flat-square">
+  <a href="doc/licenses.txt"><img alt="License: GPL 2 or later" src="https://img.shields.io/badge/license-GPL--2.0--or--later-6b7280?style=flat-square"></a>
+</p>
 
-*OpenJazz* is a free, open-source version of the classic Jazz Jackrabbit™ games.
+<p align="center">
+  <a href="#what-makes-it-more-accurate">Accuracy</a> ·
+  <a href="#how-it-is-checked">How it is checked</a> ·
+  <a href="#get-started">Get started</a> ·
+  <a href="#controls">Controls</a> ·
+  <a href="#status">Status</a>
+</p>
 
-OpenJazz can be compiled on a wide range of operating systems, including
-Windows, macOS, GNU/Linux and BSD flavors. Also ports are available for some
-homebrew platforms, consoles and handhelds. See [Platforms][platforms] for
-details. You can even play it [inside your web browser][web port].
+---
 
-To play, you will need the files from one of the original games.
+OpenJazz brought *Jazz Jackrabbit* to modern systems, with gameplay rules of its own. This fork replaces them with the
+original's: how Jazz moves, how enemies behave, when bosses strike, even which random numbers come up.
 
-With the demise of DOS-based operating systems, it has become necessary to use
-emulators to play old DOS games. Jazz Jackrabbit™ deserves more - and would
-benefit greatly from new features.
+| **100** | **78 of 79** | **401,086** | **0** |
+|:---:|:---:|:---:|:---:|
+| recordings of the original game | levels, plus 5 bonus stages | frames compared | differences |
 
-*Jazz Jackrabbit™* is a PC platform game. Produced by Epic Games (then Epic
-MegaGames), it was first released in 1994. The fast-paced, colourful gameplay
-proved popular, and the game won PC Format's Arcade Game of the Year award.
-Many people still fondly recall the shareware versions.
+## What makes it more accurate
 
-## History
+| | Original OpenJazz | This fork |
+|---|---|---|
+| **Game speed** | 16 ms steps (62.5 per second) | The original's 59.7 frames per second, or 70.1 in turbo |
+| **Movement** | Its own speeds and accelerations | The original's whole-number arithmetic, rounding included |
+| **Random events** | None in its levels | The original's random numbers, in the original's order |
+| **Bosses** | Special code for two of them | Special code for all nine |
+| **Sound** | One set for all episodes | Each episode's own sounds, in the original's four voices |
+| **High scores** | None | The original's table and file format |
+| **Cheat codes** | In a debug menu | Typed, as in the original |
 
-OpenJazz was started on the 23rd of August, 2005, by AJ Thomson.
-Academic pressures put the project on hold until late December 2005.
-The source code was released on the 25th, and the first version with a degree
-of playability was released on the 15th of January, 2006.
-Since then, a variety of ports have been released by other people. A lot of
-them have since been merged back into the main code base.
-More academic pressures meant there were few updates over the following few
-years, but in 2009 a multiplayer version was released.
-After that, more eye candy features have made it into the engine. These are 
-features not directly involving the levels. However, without bonus levels, movie
-playback and the menu plasma effect, OpenJazz would be incomplete.
-In 2014, the project has been moved to GitHub to allow others to easily propose
-changes, report bugs and also fix them. This also lead to more ports being made. 
-Nowadays, development has slowed down. The original author is involved with
-other projects and there is no clear roadmap for new features, besides striving
-for a "true" and faithful Jazz Jackrabbit™ adaption on all possible platforms.
-GitHub user [carstene1ns][carstene1ns] has cleaned and restructured parts of
-the code base, integrated some ports and tries to resolve bug reports.
+Levels, enemies, bosses and bonus stages are rewritten as simulations that advance exactly one original frame at a time.
+Cutscenes, planet approaches, menus, the status panel and the end-of-level tally follow the original too.
 
-## License
+**Quirks are kept** when players would notice them, such as enemies that reappear once they are far enough away, or shields
+that hurt what you touch. **Crashes and memory corruption are not.**
 
-OpenJazz is available under the GNU General Public License version 2 or later,
-see [licenses.txt][licenses] for additional information and other included
-software.
+## How it is checked
 
-## [Controls](res/unix/OpenJazz.6.adoc#ingame-controls) (See manual)
+The original game and this fork are given the same key presses. After every frame, their internal state is compared.
 
-## [Building][building]
+```mermaid
+flowchart LR
+    K["Recorded<br>key presses"] --> O["Original game<br>in DOSBox-X"]
+    K --> F["This fork"]
+    O --> C{"Same values,<br>every frame?"}
+    F --> C
+    C -->|yes| P["Match"]
+    C -->|no| X["Bug to fix"]
+```
 
-## Running [![Play in Browser][web badge]][web port]
+In levels that is **38 values per frame**: position, speed, camera, energy, score, the random seed, and every enemy and shot
+on screen. These five frames are from the first level. Both games produce exactly these numbers:
 
-Execute `OpenJazz`. Depending on the platform and compile time options, the
-data files are expected to be under different paths (alongside the executable
-works always as a general fallback). You can also specifiy a game folder as
-command line argument.
+| Frame | X | Y | Speed X | Speed Y | Energy | Kills | Random seed |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 204 | 521 | 513 | 6 | 0 | 16 | 0 | 1172187917 |
+| 904 | 1958 | 481 | 0 | 0 | 16 | 0 | 4093932767 |
+| 1254 | 1733 | 510 | 0 | −5 | 8 | 0 | 4126571246 |
+| 2305 | 1828 | 257 | 3 | 0 | 24 | 1 | 1519460699 |
+| 2655 | 2152 | 573 | 1 | −8 | 8 | 1 | 2965560613 |
 
-## Authors
+The seed is the strictest test. One random number too many, anywhere, and every later frame differs.
 
-- Original author: AJ Thomson (alister_j_t at yahoo dot com)
-- Current Maintainer: Carsten Teibes (dev f4ke de)
+<details>
+<summary><b>What this does and doesn't prove</b></summary>
 
-[Additional Authors](res/unix/OpenJazz.6.adoc#authors) (See manual)
+- The levels are those of the version 1.3 CD and *Holiday Hare 1994*. A recording covers about the first minute of play, or a chosen situation. Nobody has compared a complete
+  playthrough yet.
+- For bonus stages, the score and the random seed are left out, because they never change in the recordings.
+- Pictures of levels were compared as well. They match, except for one or two pixels at the water's surface in some levels.
+- Menus and cutscenes are checked by eye.
 
-## Homepage
+</details>
 
-http://alister.eu/jazz/oj/
+<details>
+<summary><b>Try a comparison yourself</b></summary>
 
-[logo]: res/unix/OpenJazz.png
-[carstene1ns]: https://github.com/carstene1ns
-[platforms]: doc/PLATFORMS.md
-[licenses]: doc/licenses.txt
-[building]: doc/BUILDING.md
-[web badge]: https://img.shields.io/badge/Play_in-Browser-blue?style=plastic
-[web port]: https://openjazz.github.io
+```
+OpenJazz --macro <recording> --trace <file.csv> <game directory>
+```
+
+This plays a recording in the format of the original's `MACRO.n` files, and writes the state after every frame as CSV. The
+reference recordings are not part of this repository. [The simulation's documentation](doc/jj1-simulation.md) has the
+details.
+
+</details>
+
+## Still OpenJazz
+
+Accuracy doesn't cost you the modern parts:
+
+- **Widescreen and scaling.** A wider view shows more of the level without changing what happens in it.
+- **Network play.** Co-op, battle, team battle and race.
+- **Game controllers,** and keys you can change.
+- **Optional extras,** all off by default: slow motion, leaving items you don't need, and up to four birds.
+
+<details>
+<summary><b>Where it differs from the original on purpose</b></summary>
+
+- A new game first asks whether to play alone or over the network.
+- Turbo is faster in every level. In the original, a world's first level runs at normal speed.
+- Missing bonus stages are skipped.
+- Keys you use to play don't also save, load or change the volume.
+
+The [full list](doc/jj1-simulation.md#compatibility-decisions) is in the documentation.
+
+</details>
+
+## Get started
+
+**1. Get the game's files.** They are not included. Any release of Jazz Jackrabbit 1 should work, even the shareware
+version. Version 1.3 is the one this fork is modelled on.
+
+**2. Build it.** There are no downloads yet. You need a C++ compiler, [CMake](https://cmake.org) and
+[SDL 3.4](https://libsdl.org).
+
+```sh
+git clone -b fidelity https://github.com/missingno7/openjazz.git
+cd openjazz
+cmake -B build -S . -DSDL_VERSION=3 -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+```
+
+**3. Play.** Put `OpenJazz` next to the game's files and start it, or pass it their folder:
+
+```sh
+OpenJazz path/to/jazz
+```
+
+More about [building](doc/BUILDING.md) and [platforms](doc/PLATFORMS.md).
+
+## Controls
+
+| Action | Key |
+|---|---|
+| Move | <kbd>←</kbd> <kbd>→</kbd> |
+| Jump, swim up | <kbd>Left Alt</kbd>, or <kbd>Right Alt</kbd> on Windows |
+| Shoot | <kbd>Space</kbd> |
+| Change weapon | <kbd>Left Ctrl</kbd>, or <kbd>1</kbd> to <kbd>5</kbd> |
+| Pause | <kbd>P</kbd> |
+| Save, load | <kbd>F6</kbd>, <kbd>F5</kbd> |
+| Full screen | <kbd>Alt</kbd> + <kbd>Enter</kbd> |
+
+Change them in the setup options. The [manual](res/unix/OpenJazz.6.adoc#ingame-controls) lists the rest.
+
+## Status
+
+| Part | State |
+|---|---|
+| **Jazz Jackrabbit 1** | Playable |
+| **Windows, SDL 3** | What this fork is developed and tested on |
+| **Other platforms, SDL 1.2 and 2** | Code kept from OpenJazz, not tested with the new engine |
+| **Network play** | Tested on one computer so far, not between two |
+| **Jazz Jackrabbit 2** | Not supported |
+
+For a [version in your browser](https://openjazz.github.io) or ready-made ports, see the original OpenJazz. Those don't
+contain this fork's changes.
+
+## Credits
+
+OpenJazz was started by **AJ Thomson** in 2005 and is maintained by **Carsten Teibes**, with
+[many contributors](res/unix/OpenJazz.6.adoc#authors). This fork stands on their work.
+
+- Original project: [AlisterT/openjazz](https://github.com/AlisterT/openjazz) · [homepage](http://alister.eu/jazz/oj/)
+- License: GNU General Public License, version 2 or later. See [licenses.txt](doc/licenses.txt).
+
+<sub>Jazz Jackrabbit™ was made by Epic MegaGames. This project is not affiliated with or endorsed by Epic Games.</sub>
