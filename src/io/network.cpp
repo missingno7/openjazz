@@ -41,9 +41,9 @@
 		#include <winsock.h>
 		#define ioctl ioctlsocket
 		#define socklen_t int
-		#ifndef EWOULDBLOCK
-			#define EWOULDBLOCK WSAEWOULDBLOCK
-		#endif
+		// errno.h may define this with a value that Winsock does not use
+		#undef EWOULDBLOCK
+		#define EWOULDBLOCK WSAEWOULDBLOCK
 	#else
 		#include <sys/types.h>
 		#include <sys/socket.h>
@@ -403,7 +403,8 @@ bool Network::isConnected (int sock) {
 	length = ::recv(sock, &buffer, 1, MSG_PEEK | MSG_NOSIGNAL);
 
 	// Still connected if data was received or if there was no data to receive
-	return (length != -1) || (getError() == EWOULDBLOCK);
+	// Nothing at all is received when the other side has closed the connection
+	return (length > 0) || ((length == -1) && (getError() == EWOULDBLOCK));
 #elif defined USE_SDL_NET
 	return SDLNet_SocketReady((TCPsocket)sock);
 #else

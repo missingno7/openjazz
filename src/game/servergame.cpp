@@ -439,16 +439,11 @@ int ServerGame::step (unsigned int ticks) {
 
 						printf("Player %d (client %d) left the game.\n", clientPlayer[count], count);
 
-						nPlayers--;
+						removePlayer(clientPlayer[count]);
 
-						players[clientPlayer[count]].deinit();
-
-						// If necessary, move more recent players
-						for (pcount = clientPlayer[count]; pcount < nPlayers; pcount++)
-							memcpy(static_cast<void*>(players + pcount), players + pcount + 1, sizeof(Player));
-
-						// Clear duplicate pointers
-						memset(static_cast<void*>(players + nPlayers), 0, sizeof(Player));
+						// More recent players have moved
+						for (pcount = 0; pcount < MAX_CLIENTS; pcount++)
+							if (clientPlayer[pcount] > clientPlayer[count]) clientPlayer[pcount]--;
 
 						// Inform remaining clients that the player has left
 						sendBuffer[0] = MTL_G_PQUIT;

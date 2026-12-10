@@ -442,17 +442,7 @@ int ClientGame::step (unsigned int ticks) {
 
 						printf("Player %d left the game.\n", recvBuffer[2]);
 
-						// Remove the player
-
-						players[recvBuffer[2]].deinit();
-
-						// If necessary, move more recent players
-						for (int i = recvBuffer[2]; i < nPlayers; i++)
-							memcpy(static_cast<void*>(players + i), players + i + 1,
-								sizeof(Player));
-
-						// Clear duplicate pointers
-						memset(static_cast<void*>(players + nPlayers), 0, sizeof(Player));
+						removePlayer(recvBuffer[2]);
 
 					}
 

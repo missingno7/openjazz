@@ -129,6 +129,25 @@ void Player::deinit () {
 
 
 /**
+ * Become another player, of whom nothing is left.
+ *
+ * @param other The other player
+ */
+void Player::takeOver (Player& other) {
+
+	deinit();
+
+	memcpy(static_cast<void*>(this), &other, sizeof(Player));
+
+	other.levelPlayer = NULL;
+	other.name = NULL;
+
+	if (levelPlayer) levelPlayer->player = this;
+
+}
+
+
+/**
  * Discard all the player's ammo.
  */
 void Player::clearAmmo () {

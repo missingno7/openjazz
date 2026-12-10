@@ -43,7 +43,6 @@
 #include "io/log.h"
 
 #include <string.h>
-#include <cassert>
 
 
 /**
@@ -571,7 +570,26 @@ void Game::resetPlayer (Player *player) {
 
 
 /**
- * Create a level player
+ * Remove a player who has left. The players after them move up.
+ *
+ * @param number Number of the player
+ */
+void Game::removePlayer (int number) {
+
+	nPlayers--;
+
+	players[number].deinit();
+
+	for (int i = number; i < nPlayers; i++) players[i].takeOver(players[i + 1]);
+
+	if (localPlayer && (localPlayer > players + number)) localPlayer--;
+
+}
+
+
+/**
+ * Create a level player, unless no level has started yet. Levels create level
+ * players for everyone when they start.
  *
  * @param player Player for which to create the level player
  */
@@ -598,11 +616,6 @@ void Game::addLevelPlayer (Player *player) {
 		player->createLevelPlayer(levelType, pAnims, pFlippedAnims, checkX, checkY);
 
 #endif
-
-	} else {
-
-		LOG_WARN("Cannot create level player!");
-		assert(false);
 
 	}
 

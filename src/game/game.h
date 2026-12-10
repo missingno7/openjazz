@@ -118,6 +118,7 @@ class Game {
 		int       playBonusLevels (int mapNo);
 
 		void addLevelPlayer (Player *player);
+		void removePlayer   (int number);
 
 	public:
 		virtual ~Game ();
@@ -193,9 +194,9 @@ class ServerGame : public Game {
 class ClientGame : public Game {
 
 	private:
-		File          *file; ///< File to which the incoming level will be written
+		File          *file = nullptr; ///< File to which the incoming level will be written
 		unsigned char  recvBuffer[BUFFER_LENGTH]; ///< Buffer containing data received from server
-		int            received; ///< Amount of data received from server
+		int            received = 0; ///< Amount of data received from server
 		int            clientID; ///< Client's index on the server
 		int            maxPlayers; ///< The maximum number of players in the game
 		int            sock; ///< Client socket

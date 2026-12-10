@@ -109,6 +109,7 @@ class Player {
 
 		void            init              (Game* owner, char* playerName, unsigned char* cols, unsigned char newTeam);
 		void            deinit            ();
+		void            takeOver          (Player& other);
 		void            clearAmmo         ();
 		void            reset             (int x, int y);
 
