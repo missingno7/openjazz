@@ -120,7 +120,8 @@ set(OJ_SOURCES
 	src/jj1/sim/jj1simactors.cpp
 	src/jj1/sim/jj1simbosses.cpp
 	src/jj1/sim/jj1simhero.cpp
-	src/jj1/sim/jj1simshots.cpp)
+	src/jj1/sim/jj1simshots.cpp
+	src/jj1/sim/jj1simtrace.cpp)
 if(ANDROID)
 	add_library(OpenJazz SHARED ${OJ_SOURCES})
 	enable_language(C)

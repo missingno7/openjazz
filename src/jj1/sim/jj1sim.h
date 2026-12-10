@@ -35,6 +35,7 @@
 #include "jj1leveldata.h"
 
 #include <cstdint>
+#include <cstdio>
 #include <string>
 #include <vector>
 
@@ -415,6 +416,8 @@ class Sim {
 		void endLevel (LevelResult newResult, int timer);
 		int  random (int range);
 
+		static int traceMacro (const char* macroFileName, const char* traceFileName);
+
 	private:
 
 		/// Place in the level, in the map arrays
@@ -440,7 +443,7 @@ class Sim {
 
 		bool     drawn = false; ///< The current actor has been drawn, or does not want to be
 		uint8_t  drawShift = 0, drawAttr = 0; ///< How to draw the current actor
-		int16_t  actorsPrevious = 0, actorsCurrent = 0; ///< Number of actors
+		int16_t  actorsPrevious = 0; ///< Number of actors in the previous pass
 		int      bossActor = 0;
 		int16_t  bossDeathTimer = 0;
 		bool     bossHitGuard = false; ///< The next hit does not trigger the boss' death
@@ -589,29 +592,39 @@ class Sim {
 		// jj1simactors.cpp: actors
 
 		void     updateActors ();
-		bool     updateActor (Actor& actor);
+		void     updateActor (Actor& actor);
 		bool     fireActor (Actor& actor);
+		void     animateActor (Actor& actor);
 		void     moveActor (Actor& actor, int spriteNo, int foot);
-		void     moveHeroWalker (Actor& actor, int spriteNo, int foot);
+		void     removeDistant (Actor& actor);
+		void     releaseActor (const Actor& actor);
+		void     clearActors ();
+		void     startBridge (Actor& actor);
+		void     updateBridge (const Actor& actor);
+		void     faceHero (Actor& actor);
+		bool     canWalk (const Actor& actor, int x, int height, int foot) const;
 		void     walkOnLedge (Actor& actor, int spriteNo, int foot);
+		void     chaseOnLedge (Actor& actor, int spriteNo, int foot, bool shy);
+		void     walk (Actor& actor, int spriteNo, int foot, bool follow);
+		bool     followPath (Actor& actor, int number);
+		static void placeOnPath (const Actor& actor, const uint16_t* path, int pos, int16_t& x, int16_t& y);
+		void     moveSnake (Actor& actor);
 		void     swing (Actor& actor, int dx, int dy);
 		void     moveChain (Actor& actor, int angle);
-		void     moveSnake (Actor& actor);
 		void     moveRoller (Actor& actor, int foot);
 		void     moveLauncher (Actor& actor, int spriteNo);
 		void     moveBouncer (Actor& actor);
 		void     moveBubbleSource (Actor& actor, int foot);
 		void     moveBubble (Actor& actor);
-		bool     followPath (Actor& actor, int path);
-		void     faceHero (Actor& actor);
-		void     removeDistant (Actor& actor);
-		void     removeActor (Actor& actor);
-		void     clearActors ();
-		void     startBridge (int number);
-		void     updateBridge (const Actor& actor);
+		void     moveCrawlShot (Actor& actor, int spriteNo, int foot);
+		void     drawDry (const Actor& actor);
 
-		int      slot (const Actor& actor) const { return &actor - actors; }
+		int      slot (const Actor& actor) const { return static_cast<int>(&actor - actors); }
 		uint8_t& spawnState (const Actor& actor) { return spawned[cell(actor.startX, actor.startY)]; }
+
+		// jj1simtrace.cpp
+
+		void     traceState (FILE* file) const;
 
 		// jj1simbosses.cpp: bosses
 

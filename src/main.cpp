@@ -47,6 +47,7 @@
 #ifdef ENABLE_JJ2
 #include "jj2/level/jj2level.h"
 #endif
+#include "jj1/sim/jj1sim.h"
 #include "jj1/level/jj1level.h"
 #include "menu/menu.h"
 #include "player/player.h"
@@ -83,8 +84,10 @@ static struct CliOptions {
 	char *verboseLevel;
 	bool quiet;
 	bool logfile;
+	char *macro;
+	char *trace;
 } cli = {
-	false, -1, -1, -1, -1, NULL, false, true
+	false, -1, -1, -1, -1, NULL, false, true, NULL, NULL
 };
 
 #ifndef FULLSCREEN_ONLY
@@ -126,6 +129,9 @@ int checkOptions (int argc, char *argv[]) {
 		OPT_GROUP("Developer options"),
 		OPT_INTEGER('w', "world", &cli.world, "Load specific World", nullptr, 0, 0),
 		OPT_INTEGER('l', "level", &cli.level, "Load specific Level", nullptr, 0, 0),
+		OPT_STRING('\0', "macro", &cli.macro, "Recorded input for --trace", nullptr, 0, 0),
+		OPT_STRING('\0', "trace", &cli.trace,
+			"Simulate a level without display, writing its state to a file", nullptr, 0, 0),
 		OPT_BOOLEAN('q', "quiet", &cli.quiet,
 			"Disable logging to console (Enable with --no-quiet)", NULL, 0, 0),
 		OPT_BOOLEAN('\0', "no-logfile", &cli.logfile, "Disable logging to file",
@@ -168,20 +174,13 @@ int checkOptions (int argc, char *argv[]) {
 
 
 /**
- * Initialises OpenJazz.
- *
- * Establishes the paths from which to read files, loads configuration, sets up
- * the game window and loads required data.
+ * Establishes the paths from which to read files.
  *
  * @param argv0 program path
  * @param pathCount Number of path arguments
  * @param paths Array of path argument strings
  */
-void startUp (const char *argv0, int pathCount, char *paths[]) {
-
-	File* file;
-	unsigned char* pixels = NULL;
-	SetupOptions config;
+void addPaths (const char *argv0, int pathCount, char *paths[]) {
 
 	// Determine paths
 	platform->AddGamePaths();
@@ -218,6 +217,20 @@ void startUp (const char *argv0, int pathCount, char *paths[]) {
 #ifdef DATAPATH
 	gamePaths.add(createString(DATAPATH), PATH_TYPE_SYSTEM|PATH_TYPE_GAME);
 #endif
+
+}
+
+
+/**
+ * Initialises OpenJazz.
+ *
+ * Loads configuration, sets up the game window and loads required data.
+ */
+void startUp () {
+
+	File* file;
+	unsigned char* pixels = NULL;
+	SetupOptions config;
 
 	// Enable logfile
 	logger.setFileReady();
@@ -642,6 +655,17 @@ int main(int argc, char *argv[]) {
 	// Log current version
 	LOG_INFO("This is OpenJazz %s, built on %s.", oj_version, oj_date);
 
+	addPaths(argv0, argc, argv);
+
+	if (cli.macro && cli.trace) {
+
+		ret = jj1::Sim::traceMacro(cli.macro, cli.trace);
+		delete platform;
+
+		return ret;
+
+	}
+
 	// Initialise SDL
 
 	bool sdlOk = false;
@@ -661,7 +685,7 @@ int main(int argc, char *argv[]) {
 
 	try {
 
-		startUp(argv0, argc, argv);
+		startUp();
 
 	} catch (int e) {
 

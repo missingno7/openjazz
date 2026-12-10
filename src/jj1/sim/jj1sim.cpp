@@ -744,7 +744,7 @@ void Sim::activateTile (int col, int row) {
 	} else if (event.kind == KIND_BRIDGE) {
 
 		actor.y += 32 - anim.footOffset;
-		startBridge(number);
+		startBridge(actor);
 
 	} else {
 

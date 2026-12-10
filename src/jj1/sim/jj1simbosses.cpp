@@ -22,4 +22,7 @@
 
 namespace jj1 {
 
+void Sim::updateDeadBoss (Actor&) {}
+void Sim::updateDeadDevan (Actor&) {}
+void Sim::moveBoss (Actor&, int, int) {}
 } // namespace jj1
