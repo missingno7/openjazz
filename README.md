@@ -26,8 +26,8 @@
 OpenJazz brought *Jazz Jackrabbit* to modern systems, with gameplay rules of its own. This fork replaces them with the
 original's: how Jazz moves, how enemies behave, when bosses strike, even which random numbers come up.
 
-Those rules aren't guesses. They come from a **matching decompilation** of version 1.3: source code that compiles back into
-the original program, byte for byte.
+Those rules aren't guesses. They come from [jazz_recon](https://github.com/missingno7/jazz_recon), a **matching
+decompilation** of version 1.3: source code that compiles back into the original program, byte for byte.
 
 | **100** | **78 of 79** | **401,086** | **0** |
 |:---:|:---:|:---:|:---:|
@@ -45,9 +45,9 @@ the original program, byte for byte.
 | **High scores** | None | The original's table and file format |
 | **Cheat codes** | In a debug menu | Typed, as in the original |
 
-None of the decompiled code is translated line by line. Levels, enemies, bosses and bonus stages are rewritten in C++ as
-simulations that advance exactly one original frame at a time.
-Cutscenes, planet approaches, menus, the status panel and the end-of-level tally follow the original too.
+This is a rewrite in C++ rather than a mechanical translation. Levels, enemies, bosses and bonus stages are simulations that
+advance exactly one original frame at a time. Cutscenes, planet approaches, menus, the status panel and the end-of-level
+tally follow the original too.
 
 **Quirks are kept** when players would notice them, such as enemies that reappear once they are far enough away, or shields
 that hurt what you touch. **Crashes and memory corruption are not.**
@@ -177,7 +177,7 @@ contain this fork's changes.
 OpenJazz was started by **AJ Thomson** in 2005 and is maintained by **Carsten Teibes**, with
 [many contributors](res/unix/OpenJazz.6.adoc#authors). This fork stands on their work.
 
-- What the original does: a matching decompilation of Jazz Jackrabbit 1.3
+- Matching decompilation of the original: [missingno7/jazz_recon](https://github.com/missingno7/jazz_recon)
 - Original project: [AlisterT/openjazz](https://github.com/AlisterT/openjazz) · [homepage](http://alister.eu/jazz/oj/)
 - License: GNU General Public License, version 2 or later. See [licenses.txt](doc/licenses.txt).
 
