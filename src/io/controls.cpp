@@ -492,13 +492,11 @@ int Controls::update (SDL_Event *event, LoopType type) {
 
 #if OJ_SDL3
 		case SDL_EVENT_KEY_UP:
-			inputActivity = true;
 			for (count = 0; count < CONTROLS; count++)
 				if (event->key.key == (unsigned int)keys[count].key)
 					keys[count].pressed = false;
 #else
 		case SDL_KEYUP:
-			inputActivity = true;
 			for (count = 0; count < CONTROLS; count++)
 				if (event->key.keysym.sym == keys[count].key)
 					keys[count].pressed = false;
@@ -517,7 +515,6 @@ int Controls::update (SDL_Event *event, LoopType type) {
 			break;
 
 		case SDL_EVENT_JOYSTICK_BUTTON_UP:
-			inputActivity = true;
 			for (count = 0; count < CONTROLS; count++)
 				if (event->jbutton.button == buttons[count].button)
 					buttons[count].pressed = false;
@@ -525,7 +522,6 @@ int Controls::update (SDL_Event *event, LoopType type) {
 			break;
 
 		case SDL_EVENT_JOYSTICK_AXIS_MOTION:
-			inputActivity = true;
 			if (type == SET_JOYSTICK_LOOP) {
 
 				if (event->jaxis.value < -16384)
@@ -578,7 +574,6 @@ int Controls::update (SDL_Event *event, LoopType type) {
 			break;
 
 		case SDL_EVENT_MOUSE_MOTION:
-			inputActivity = true;
 			if(event->motion.state & SDL_BUTTON_MASK(1))
 				setCursor(event->motion.x, event->motion.y, true);
 

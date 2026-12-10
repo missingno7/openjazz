@@ -100,7 +100,7 @@ class Controls {
 		} ControlState;
 
 		std::vector<int> keyPresses; ///< Raw keys for menu shortcuts, independent of configured controls
-		bool inputActivity = false;
+		bool inputActivity = false; ///< Whether or not anything has been pressed
 		Keys keys[CONTROLS];
 		Buttons buttons[CONTROLS];
 		Axes axes[CONTROLS];
