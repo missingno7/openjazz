@@ -90,7 +90,7 @@ int getCell (int x, int y) {
  */
 JJ1LevelView::JJ1LevelView (const jj1::Sim& levelSim) : sim(levelSim), palette(sim), panel(sim),
 	blocks(BLOCK_GROUPS * GROUP_BLOCKS), background(BACKGROUND_WIDTH * BACKGROUND_HEIGHT), backgroundX(0),
-	backgroundY(0), drawnWater(0), scrollX(sim.scrollX), scrollY(sim.scrollY), respawnTimer(0), flashTimer(0),
+	backgroundY(0), drawnWater(sim.waterLevel), scrollX(sim.scrollX), scrollY(sim.scrollY), respawnTimer(0), flashTimer(0),
 	pixels(nullptr), pitch(0), width(0), height(0), originX(0), originY(0), classicX(0), classicY(0) {
 
 	loadBlocks();
@@ -240,7 +240,7 @@ uint8_t JJ1LevelView::getBackground (int x, int y, bool redraw, bool changed) co
 
 	}
 
-	return (level.hasWater() && (y >= sim.waterLevel))? colour | WATER: colour;
+	return colour;
 
 }
 
@@ -289,10 +289,23 @@ void JJ1LevelView::updateBackground (bool redraw) {
 
 			uint8_t colour;
 
-			if (visible && !changed) colour = old[(oldRow * BACKGROUND_WIDTH) + oldCol];
-			else colour = getBackground(x, y, redraw, changed);
+			if (visible && !changed) {
 
-			if (!redraw && sim.level.hasWater() && (y >= waterTop) && (y < waterBottom))
+				colour = old[(oldRow * BACKGROUND_WIDTH) + oldCol];
+
+			} else {
+
+				colour = getBackground(x, y, redraw, changed);
+
+				// The water moves later. In rows that come into view, its surface is still dry.
+
+				const bool newRow = !redraw && ((oldRow < 0) || (oldRow >= BACKGROUND_HEIGHT));
+
+				if (sim.level.hasWater() && (y >= (newRow? drawnWater + 1: drawnWater))) colour |= WATER;
+
+			}
+
+			if (sim.level.hasWater() && (y >= waterTop) && (y < waterBottom))
 				colour = rising? colour | WATER: colour & ~WATER;
 
 			background[(row * BACKGROUND_WIDTH) + col] = colour;
