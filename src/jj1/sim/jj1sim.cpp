@@ -108,7 +108,17 @@ int Sim::random (int range) {
 void Sim::newGame () {
 
 	worldCount = 0;
-	lastWorld = -1;
+	lastWorld = NO_WORLD;
+	resetPlayer();
+
+}
+
+
+/**
+ * Take everything from the player, at the beginning of a game or when continuing after its end.
+ */
+void Sim::resetPlayer () {
+
 	cheated = false;
 	memset(ammo, 0, sizeof(ammo));
 	fastFire = false;
@@ -160,7 +170,8 @@ int Sim::startLevel (const char* fileName, int pathType) {
 	memset(savedBlockUsed, 0, sizeof(savedBlockUsed));
 	drawQueue.clear();
 
-	if (level.world != lastWorld) worldCount++;
+	newWorld = (level.world != lastWorld);
+	if (newWorld) worldCount++;
 	lastWorld = level.world;
 
 	nextLevel = level.nextLevel;

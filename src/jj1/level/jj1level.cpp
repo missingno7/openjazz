@@ -39,6 +39,7 @@
 #include "jj1levelview.h"
 #include "jj1/jj1episodeutils.h"
 #include "jj1/save/jj1save.h"
+#include "jj1/scene/jj1scene.h"
 
 #include "debug.h"
 #include "game/game.h"
@@ -63,6 +64,8 @@
 namespace {
 
 constexpr int START_FADE = 0x1F; ///< Passes
+constexpr int NO_LEVEL = 99; ///< Next level and world after the last level of an episode
+constexpr int FINAL_WORLD = 18; ///< Where the story ends
 
 /// Words which, typed while the level is paused, have an effect. The order is that of jj1::Cheat.
 const char* const cheats[] = {"GUNHED", "BOUF", "SABLE", "CSTRIKE", "DARCY", "DOOM", "KEN", "HOOKER", "MARK", "BAD",
@@ -558,7 +561,11 @@ void JJ1Level::start () {
 
 	playMusic(sim.level.music.c_str());
 
-	view->fadeFrom(START_FADE, 0, 0, 0);
+	// The approach to a planet ends in white
+
+	const int brightness = (!multiplayer && sim.newWorld)? 0x3F: 0;
+
+	view->fadeFrom(START_FADE, brightness, brightness, brightness);
 
 }
 
@@ -627,23 +634,66 @@ int JJ1Level::playBonus () {
 
 
 /**
- * The level has been left, go on to the next one.
+ * The player has no lives left.
+ *
+ * @return Error code, LOST if the player would like to play the level again
+ */
+int JJ1Level::gameOver () {
+
+	const int ret = playScene("CONTINUE.0SC");
+
+	if (ret == E_QUIT) return E_QUIT;
+
+	if (ret == JJ1_SCENE_YES) {
+
+		sim.resetPlayer();
+
+		return LOST;
+
+	}
+
+	return (playScene("DEAD.0SC") == E_QUIT)? E_QUIT: E_NONE;
+
+}
+
+
+/**
+ * The player has completed the final level of an episode.
  *
  * @return Error code
+ */
+int JJ1Level::playEnding () {
+
+	// The end scenes of episodes are those of their final levels. This is the end of the story.
+
+	if ((sim.result != jj1::RESULT_DONE) || (sim.level.world != FINAL_WORLD)) return E_NONE;
+
+	if (sim.cheated && (playScene("CHEAT.0SC") == E_QUIT)) return E_QUIT;
+	if (playScene("ENDE1.0SC") == E_QUIT) return E_QUIT;
+
+	const bool registered = File::exists("LEVEL0.004", PATH_TYPE_GAME) || File::exists("LEVEL0.010", PATH_TYPE_GAME);
+
+	return (!registered && (playScene("ORDER.0SC") == E_QUIT))? E_QUIT: E_NONE;
+
+}
+
+
+/**
+ * The level has been left, go on to the next one.
+ *
+ * @return Error code, WON if there is another level, LOST if this level is to be played again
  */
 int JJ1Level::finish () {
 
 	stopMusic();
 
-	if ((sim.result == jj1::RESULT_NONE) && !multiplayer) return LOST;
+	if ((sim.result == jj1::RESULT_NONE) && !multiplayer) return gameOver();
 
 	if ((sim.result == jj1::RESULT_DONE) || (sim.result == jj1::RESULT_BONUS)) {
 
 		if (!sim.level.endScene.empty() && (playScene(sim.level.endScene.c_str()) == E_QUIT)) return E_QUIT;
 
 	}
-
-	// The bonus stage needs the simulation's sounds no more than this level does
 
 	if ((sim.result == jj1::RESULT_BONUS) && !multiplayer) {
 
@@ -653,19 +703,21 @@ int JJ1Level::finish () {
 
 	}
 
-	int ret;
+	if ((sim.nextLevel == NO_LEVEL) && (sim.nextWorld == NO_LEVEL)) {
 
-	if ((sim.nextLevel == 99) && (sim.nextWorld == 99)) {
+		if (multiplayer) return game->setLevel(nullptr);
 
-		ret = game->setLevel(nullptr);
-
-	} else {
-
-		std::unique_ptr<char[]> fileName(createFileName("LEVEL", sim.nextLevel, sim.nextWorld));
-
-		ret = game->setLevel(fileName.get());
+		return playEnding();
 
 	}
+
+	// Planets found by other ways than the usual one are not approached
+
+	if ((sim.result == jj1::RESULT_SECRET) || (sim.result == jj1::RESULT_SKIPPED)) sim.lastWorld = sim.nextWorld;
+
+	std::unique_ptr<char[]> fileName(createFileName("LEVEL", sim.nextLevel, sim.nextWorld));
+
+	const int ret = game->setLevel(fileName.get());
 
 	return (ret < 0)? ret: WON;
 

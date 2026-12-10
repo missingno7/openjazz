@@ -53,7 +53,6 @@ Game::Game () {
 	players = NULL;
 	baseLevel = NULL;
 
-	planetId = -1;
 	mode = NULL;
 	// Default difficulty setting
 	difficulty = difficultyType::Normal;
@@ -277,7 +276,7 @@ int Game::playLevel (char* fileName, bool intro, bool checkpoint) {
 
 		}
 
-		if (intro) {
+		if (intro && level->isWorldNew()) {
 
 			JJ1Planet *planet;
 			char *planetFileName = NULL;
@@ -286,7 +285,7 @@ int Game::playLevel (char* fileName, bool intro, bool checkpoint) {
 
 			try {
 
-				planet = new JJ1Planet(planetFileName, planetId);
+				planet = new JJ1Planet(planetFileName, -1);
 
 			} catch (int e) {
 
@@ -306,8 +305,6 @@ int Game::playLevel (char* fileName, bool intro, bool checkpoint) {
 					return E_QUIT;
 
 				}
-
-				planetId = planet->getId();
 
 				delete planet;
 

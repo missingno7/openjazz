@@ -56,6 +56,8 @@ class JJ1Level : public Level, private jj1::SimOutput {
 #endif
 		int  askCheat ();
 		int  playBonus ();
+		int  gameOver ();
+		int  playEnding ();
 		int  finish ();
 		jj1::Controls getControls ();
 		void passMultiplayer ();
@@ -88,6 +90,7 @@ class JJ1Level : public Level, private jj1::SimOutput {
 		~JJ1Level () override;
 
 		int         getWorld () const { return sim.level.world; }
+		bool        isWorldNew () const { return sim.newWorld; }
 		void        receive (unsigned char* buffer) override;
 		virtual int play ();
 

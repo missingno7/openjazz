@@ -93,7 +93,6 @@ class Game {
 
 	private:
 		std::unique_ptr<jj1::Sim> sim; ///< What happens in JJ1 levels
-		int planetId; ///< ID of last planet approach sequence
 
 		bool isFileType (const char *fileName, const char *type, int typeLength);
 

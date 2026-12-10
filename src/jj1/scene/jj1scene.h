@@ -82,6 +82,10 @@ enum {
 };
 
 
+/// Returned by JJ1Scene::play() if a question has been answered with yes
+constexpr int JJ1_SCENE_YES = 1;
+
+
 // Classes
 
 class Font;

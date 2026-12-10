@@ -54,6 +54,7 @@ constexpr int WEAPONS = 8;
 constexpr int VIEW_COLS = 80; ///< Width of the original's view, in columns
 constexpr int VIEW_ROWS = 167; ///< Height of the original's view less one, in pixels
 constexpr int NO_ACTOR = -1;
+constexpr int NO_WORLD = -1;
 constexpr int SPARK_ANIM = 0x79; ///< The usual explosion
 constexpr int16_t WATER_BELOW = 0x7FF; ///< Higher water lines mean there is no water
 
@@ -294,8 +295,9 @@ class Sim {
 		int32_t  score = 0; ///< In tens of points
 		int16_t  lives = 3; ///< -1 = game over
 		int      worldCount = 0; ///< Worlds visited
-		int      lastWorld = -1;
-		bool     cheated = false;
+		int      lastWorld = NO_WORLD; ///< World of the previous level
+		bool     newWorld = false; ///< Whether the level is in a world other than that of the previous level
+		bool     cheated = false; ///< Whether a cheat has been used in this game
 		uint16_t ammo[WEAPONS] = {};
 		uint8_t  weapon = WEAPON_BLASTER;
 		bool     fastFire = false;
@@ -411,6 +413,7 @@ class Sim {
 		// Game
 
 		void newGame ();
+		void resetPlayer ();
 		int  startLevel (const char* fileName, int pathType);
 		void startMacro (const uint8_t* data, int length, int initialX);
 		bool isMacroPlaying () const { return macro; }
