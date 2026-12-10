@@ -495,14 +495,18 @@ void Sim::handleWeapons () {
 
 	} else if (ammo[weapon] == 0) chooseAvailableWeapon();
 
-	// The bird
+	// The birds, one at a time
 
-	if ((birdState != 0) && enemyInRange && (ticksBetween(tick, birdShotTick) > 16)) {
+	for (Bird& bird: birds) {
+
+		if ((bird.state == 0) || !enemyInRange || (ticksBetween(tick, bird.shotTick) <= 16)) continue;
 
 		const AnimDef& anim = level.anims[(facingRight? level.birdAnimR: level.birdAnimL) % ANIMS];
 
-		birdShotTick = tick;
-		fireShot(anim.hotX + birdX, anim.hotY + birdY, facingRight? 1: -1, level.birdShot, true);
+		bird.shotTick = tick;
+		fireShot(anim.hotX + bird.x, anim.hotY + bird.y, facingRight? 1: -1, level.birdShot, true);
+
+		break;
 
 	}
 
@@ -1114,7 +1118,7 @@ void Sim::loseLife () {
 	waterBase = waterTarget = level.waterLevel;
 	energy = maxEnergy;
 	speedBoost = 0;
-	birdState = 0;
+	for (Bird& bird: birds) bird.state = 0;
 	if (flyMode == FLY_BOARD) flyMode = FLY_NONE;
 	shieldHits = 0;
 	enemiesKilled = 0;
@@ -1167,19 +1171,25 @@ void Sim::hurtHero () {
 	invincibleTime = INVINCIBLE_TIME;
 	hurtTimer = HURT_TIME;
 
-	if (birdState != 0) {
+	// The last bird gets hit first, or, if all are flying off, the first one
+
+	Bird* bird = birds;
+
+	for (Bird& other: birds) if (other.state > 0) bird = &other;
+
+	if (bird->state != 0) {
 
 		// The bird leaves, in a straight line
 
 		playHeroSound(level.soundBirdLost);
-		birdState = -1;
+		bird->state = -1;
 
-		Position position = birdTrail[birdTrailPos];
+		Position position = bird->trail[bird->trailPos];
 
 		for (int i = 0; i < TRAIL; i++) {
 
-			birdTrailPos = (birdTrailPos + 1) % TRAIL;
-			birdTrail[birdTrailPos] = position;
+			bird->trailPos = (bird->trailPos + 1) % TRAIL;
+			bird->trail[bird->trailPos] = position;
 			position.x -= 4;
 			position.y -= 2;
 
@@ -1314,6 +1324,9 @@ void Sim::touch (int number) {
 	Actor& actor = actors[number];
 	bool gone = false;
 
+	// What has been shot is taken in any case
+	if ((actor.hitPoints >= 0) && isUnneeded(actor)) return;
+
 	switch (actor.modifier) {
 
 		case MOD_BOSS:
@@ -1390,6 +1403,33 @@ void Sim::touch (int number) {
 		actorUsed[number] = false;
 
 	}
+
+}
+
+
+/**
+ * Find out whether an actor is a pickup that the player wants to leave alone, because it would be of no use now.
+ *
+ * @param actor The actor
+ *
+ * @return Whether the actor should be neither taken nor shot
+ */
+bool Sim::isUnneeded (const Actor& actor) const {
+
+	if (!leaveUnneeded) return false;
+
+	switch (actor.modifier) {
+
+		case MOD_CARROT:
+		case MOD_FULL_ENERGY: return energy >= maxEnergy;
+		case MOD_SHIELD_1: return singleShield || (shieldHits > 0);
+		case MOD_SHIELD_4: return shieldHits >= 4;
+		case MOD_BIRD: return nextBird() < 0;
+		case MOD_AIRBOARD: return flyMode != FLY_NONE;
+
+	}
+
+	return false;
 
 }
 
@@ -1508,20 +1548,19 @@ void Sim::collect (const Actor& actor) {
 
 		case MOD_BIRD:
 
-			if (birdState == 0) {
+			if (Bird* bird = newBird()) {
 
 				const int16_t x = actor.x * 4;
 				const int16_t dx = playerX - x, dy = playerY - actor.y;
 
-				birdState = BIRD_PRESENT;
-				birdTrailPos = TRAIL - 1;
+				bird->trailPos = TRAIL - 1;
 
 				// The bird comes half way towards the player
 
 				for (int i = 0; i < TRAIL; i++) {
 
-					birdTrail[i].x = x + (static_cast<int16_t>(i * dx) / 64);
-					birdTrail[i].y = actor.y + (static_cast<int16_t>(i * dy) / 64);
+					bird->trail[i].x = x + (static_cast<int16_t>(i * dx) / 64);
+					bird->trail[i].y = actor.y + (static_cast<int16_t>(i * dy) / 64);
 
 				}
 
@@ -1593,7 +1632,7 @@ void Sim::detonate () {
 
 		Actor& actor = actors[i];
 
-		if (!actorUsed[i] || (actor.hitPoints <= 0)) continue;
+		if (!actorUsed[i] || (actor.hitPoints <= 0) || isUnneeded(actor)) continue;
 
 		actorHitTimer[i] = 4;
 		actor.hitPoints = std::max(actor.hitPoints - 2, 0);
@@ -1693,38 +1732,85 @@ void Sim::updateSparkles () {
 
 
 /**
- * Make the bird follow the player, with a delay.
+ * Find out which bird the player would get next.
+ *
+ * @return The bird's number, or -1 if the player cannot have another one
  */
-void Sim::updateBird () {
+int Sim::nextBird () const {
 
-	if (birdState < 0) {
+	// The original's only bird has to be gone before there can be a new one
+	if (birds[0].state <= 0) return (birds[0].state == 0)? 0: -1;
 
-		birdState--;
-		if (birdState < -60) birdState = 0;
+	if (!manyBirds) return -1;
+
+	for (int i = 1; i < BIRDS; i++) if (birds[i].state <= 0) return i;
+
+	return -1;
+
+}
+
+
+/**
+ * Give the player a bird.
+ *
+ * @return The bird, whose trail has yet to be set, or nullptr if the player cannot have another one
+ */
+Bird* Sim::newBird () {
+
+	const int number = nextBird();
+
+	if (number < 0) return nullptr;
+
+	birds[number].state = BIRD_PRESENT;
+
+	return birds + number;
+
+}
+
+
+/**
+ * Make a bird follow the player, with a delay.
+ *
+ * @param number The bird's number
+ */
+void Sim::updateBird (int number) {
+
+	Bird& bird = birds[number];
+
+	if (bird.state < 0) {
+
+		bird.state--;
+		if (bird.state < -60) bird.state = 0;
 
 	}
 
-	birdTrailPos = (birdTrailPos + 1) % TRAIL;
+	bird.trailPos = (bird.trailPos + 1) % TRAIL;
 
-	const Position& oldest = birdTrail[birdTrailPos];
-	const Position& next = birdTrail[(birdTrailPos + 1) % TRAIL];
-	const Position& recent = birdTrail[(birdTrailPos + TRAIL - 8) % TRAIL];
-	const Position& newest = birdTrail[(birdTrailPos + TRAIL - 4) % TRAIL];
+	const Position& oldest = bird.trail[bird.trailPos];
+	const Position& next = bird.trail[(bird.trailPos + 1) % TRAIL];
+	const Position& recent = bird.trail[(bird.trailPos + TRAIL - 8) % TRAIL];
+	const Position& newest = bird.trail[(bird.trailPos + TRAIL - 4) % TRAIL];
 
-	const int x = ((oldest.x + next.x) / 2) + bob(tick + 0x40);
+	// More than one bird fly side by side
+	const int side = (number == 0)? 0: (number & 1)? -1: 1;
+	const int place = (number + 1) / 2;
 
-	birdX = static_cast<uint16_t>(x) >> 2;
-	birdY = ((oldest.y + recent.y + newest.y - (3 * 30)) / 3) - bob(tick);
-	if (birdY + 20 > waterLevel) birdY = waterLevel - 20;
+	int x = ((oldest.x + next.x) / 2) + bob(tick + 0x40 + (number * 0x30)) + (side * place * 56);
+
+	if (number > 0) x = std::max(x, 0);
+
+	bird.x = static_cast<uint16_t>(x) >> 2;
+	bird.y = ((oldest.y + recent.y + newest.y - (3 * 30)) / 3) - bob(tick + (number * 0x30)) - (place * 8);
+	if (bird.y + 20 > waterLevel) bird.y = waterLevel - 20;
 
 	int attr = (speedBoost == SPEED_FOREVER)? DrawItem::FLASH: 0;
 
-	if ((birdState < 0) && ((tick & 3) < 2)) attr = DrawItem::FLASH;
+	if ((bird.state < 0) && ((tick & 3) < 2)) attr = DrawItem::FLASH;
 
-	queueAnim((facingRight && (birdState >= 0))? level.birdAnimR: level.birdAnimL, birdX, birdY, playerFrame, x & 3,
+	queueAnim((facingRight && (bird.state >= 0))? level.birdAnimR: level.birdAnimL, bird.x, bird.y, playerFrame, x & 3,
 		attr);
 
-	birdTrail[birdTrailPos] = {playerX, static_cast<int16_t>(playerY + (crouching? 10: 0))};
+	bird.trail[bird.trailPos] = {playerX, static_cast<int16_t>(playerY + (crouching? 10: 0))};
 
 }
 

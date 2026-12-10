@@ -80,7 +80,7 @@ Sim::Sim () {
 	memset(sparks, 0, sizeof(sparks));
 	memset(sparkles, 0, sizeof(sparkles));
 	memset(bridges, 0, sizeof(bridges));
-	memset(birdTrail, 0, sizeof(birdTrail));
+	memset(birds, 0, sizeof(birds));
 	memset(heroTrail, 0, sizeof(heroTrail));
 
 }
@@ -131,7 +131,7 @@ void Sim::resetPlayer () {
 	speedBoost = 0;
 	singleShield = false;
 	shieldHits = 0;
-	birdState = 0;
+	for (Bird& bird: birds) bird.state = 0;
 	flyMode = FLY_NONE;
 
 }
@@ -199,7 +199,7 @@ int Sim::startLevel (const char* fileName, int pathType) {
 	knockedBack = false;
 	onBridge = false;
 	lastShotTick = 0;
-	birdShotTick = 0;
+	for (Bird& bird: birds) bird.shotTick = 0;
 	enemyInRange = false;
 
 	// Camera
@@ -1021,7 +1021,7 @@ void Sim::updateEnergyBar () {
 
 
 /**
- * Update what does not affect the game, or not much: sparkles, the bird, the boss' energy bar, messages and waves.
+ * Update what does not affect the game, or not much: sparkles, the birds, the boss' energy bar, messages and waves.
  */
 void Sim::updatePresentation () {
 
@@ -1031,7 +1031,7 @@ void Sim::updatePresentation () {
 
 	updateSparkles();
 
-	if (birdState != 0) updateBird();
+	for (int i = 0; i < BIRDS; i++) if (birds[i].state != 0) updateBird(i);
 
 	if (bossEnergy > 0) {
 
@@ -1168,15 +1168,14 @@ void Sim::cheat (Cheat number) {
 
 		case CHEAT_BIRD:
 
-			if (birdState == 0) {
+			if (Bird* bird = newBird()) {
 
-				birdState = BIRD_PRESENT;
-				birdTrailPos = 0;
+				bird->trailPos = 0;
 
 				for (int i = 0; i < TRAIL; i++)
-					birdTrail[i] = {playerX, static_cast<int16_t>(playerY + ((TRAIL - 1 - i) * 2))};
+					bird->trail[i] = {playerX, static_cast<int16_t>(playerY + ((TRAIL - 1 - i) * 2))};
 
-			} else birdState = 0;
+			} else for (Bird& other: birds) other.state = 0;
 
 			break;
 

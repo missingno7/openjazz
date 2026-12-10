@@ -1292,9 +1292,10 @@ void Sim::updateActor (Actor& actor) {
 
 		actor.moveTimer++;
 
-		// Is there something to shoot for the bird?
+		// Is there something to shoot for the birds?
 
-		if ((birdY - 16 < actor.y) && (birdY + 48 > actor.y) && (facingRight? (birdX < actor.x): (birdX > actor.x)) &&
+		if ((birds[0].y - 16 < actor.y) && (birds[0].y + 48 > actor.y) &&
+			(facingRight? (birds[0].x < actor.x): (birds[0].x > actor.x)) &&
 			((actor.modifier == MOD_ENEMY) || (actor.modifier == MOD_BOSS) ||
 			(actor.modifier == MOD_UNUSED_AMMO_1))) enemyInRange = true;
 

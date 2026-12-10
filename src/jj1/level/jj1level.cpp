@@ -100,6 +100,8 @@ JJ1Level::JJ1Level (Game* owner, const char* fileName, bool multi) : Level(owner
 
 	multiplayer = multi;
 	sim.difficulty = +owner->getDifficulty();
+	sim.leaveUnneeded = setup.leaveUnneeded;
+	sim.manyBirds = setup.manyBirds;
 
 	int ret = load(fileName);
 

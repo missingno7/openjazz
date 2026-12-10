@@ -53,7 +53,7 @@ Setup::Setup () {
 
 	// defaults
 	manyBirds = false;
-	leaveUnneeded = true;
+	leaveUnneeded = false;
 	slowMotion = false;
 	hudStyle = hudType::Classic;
 
@@ -169,7 +169,8 @@ SetupOptions Setup::load () {
 	// Read gameplay options
 	int opt = file->loadChar();
 	setup.manyBirds = ((opt & 1) != 0);
-	setup.leaveUnneeded = ((opt & 2) != 0);
+	// This used to be on by default and have the value 2
+	setup.leaveUnneeded = ((opt & 16) != 0);
 	setup.slowMotion = ((opt & 4) != 0);
 	if((opt & 8) != 0) {
 		setup.hudStyle = hudType::FPS;
@@ -269,7 +270,7 @@ void Setup::save () {
 	count = 0;
 
 	if (setup.manyBirds) count |= 1;
-	if (setup.leaveUnneeded) count |= 2;
+	if (setup.leaveUnneeded) count |= 16;
 	if (setup.slowMotion) count |= 4;
 	if (setup.hudStyle == hudType::FPS) count |= 8;
 

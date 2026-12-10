@@ -48,7 +48,8 @@ constexpr int EFFECTS = 8;
 constexpr int SPARKS = 16;
 constexpr int BRIDGES = 4;
 constexpr int BRIDGE_PLANKS = 32;
-constexpr int TRAIL = 32; ///< Remembered player positions, for the bird
+constexpr int TRAIL = 32; ///< Remembered player positions, for the birds
+constexpr int BIRDS = 4; ///< Birds at a time, if the original's limit of one is off
 constexpr int SPARKLES = 256;
 constexpr int WEAPONS = 8;
 constexpr int VIEW_COLS = 80; ///< Width of the original's view, in columns
@@ -98,7 +99,7 @@ enum CameraMode {
 
 };
 
-/// Values of speedBoost and birdState
+/// Values of speedBoost and Bird::state
 enum {
 
 	SPEED_FOREVER = 0xFA00,
@@ -276,6 +277,20 @@ struct Panel {
 };
 
 
+struct Position { int16_t x, y; }; ///< In pixels
+
+/// Bird that accompanies the player
+struct Bird {
+
+	int16_t  state; ///< 0 = none, < 0 = flying off
+	int16_t  x, y;
+	uint16_t shotTick; ///< When it last fired
+	uint16_t trailPos;
+	Position trail[TRAIL]; ///< Where the player has been
+
+};
+
+
 /**
  * JJ1 level simulation
  *
@@ -298,6 +313,8 @@ class Sim {
 		// Game
 
 		int      difficulty = NORMAL;
+		bool     leaveUnneeded = false; ///< Option: pickups that would be of no use are left alone
+		bool     manyBirds = false; ///< Option: the player can have more than one bird
 		int32_t  score = 0; ///< In tens of points
 		int16_t  lives = 3; ///< -1 = game over
 		int      bonusMap = -1; ///< Number of the next bonus stage, if there has been one before
@@ -386,10 +403,7 @@ class Sim {
 		uint8_t  heroAnim = HA_WALKR; ///< Animation
 		uint16_t playerFrame = 0;
 
-		// Bird
-
-		int16_t  birdState = 0; ///< 0 = none, < 0 = flying off
-		int16_t  birdX = 0, birdY = 0;
+		Bird     birds[BIRDS]; ///< The first ones are those that the player has
 
 		// Boss
 
@@ -457,8 +471,6 @@ class Sim {
 		SimOutput  silence;
 		SimOutput* output = &silence;
 
-		struct Position { int16_t x, y; }; ///< In pixels
-
 		// Input
 
 		Controls       keys; ///< The current pass's
@@ -479,7 +491,7 @@ class Sim {
 		int      bossActor = 0;
 		int16_t  bossDeathTimer = 0;
 		bool     bossHitGuard = false; ///< The next hit does not trigger the boss' death
-		bool     enemyInRange = false; ///< Of the bird
+		bool     enemyInRange = false; ///< Of the birds
 		int16_t  eggsLeft = 0, owlX = 0, owlY = 0, owlDirection = 0, owlTargetX = 0; ///< Owl boss
 		bool     savedBlockUsed[16] = {}; ///< Destructible tiles
 
@@ -513,9 +525,7 @@ class Sim {
 		int16_t  savedJumpPower = 0;
 		int16_t  maxSpeedX = 10, maxSpeedY = 8;
 		int16_t  timeLimit = 0;
-		uint16_t birdShotTick = 0;
-		uint16_t birdTrailPos = 0;
-		Position birdTrail[TRAIL], heroTrail[8];
+		Position heroTrail[8];
 		uint8_t  heroTrailPos = 0;
 		uint8_t  sparkleHead = 0;
 		int16_t  orbitPhase = 0;
@@ -583,7 +593,10 @@ class Sim {
 		void     detonate ();
 		void     dropBoard ();
 		void     updateSparkles ();
-		void     updateBird ();
+		int      nextBird () const;
+		Bird*    newBird ();
+		void     updateBird (int number);
+		bool     isUnneeded (const Actor& actor) const;
 
 		bool     pressingLeft () const { return keys.left || (padX == -1); }
 		bool     pressingRight () const { return keys.right || (padX == 1); }

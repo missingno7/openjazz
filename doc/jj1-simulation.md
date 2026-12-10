@@ -80,6 +80,9 @@ Different on purpose:
 - A loaded game shows the number of worlds that has been saved. The original adds one, unless the same world was being
   played already.
 - The original's detail setting is replaced by OpenJazz's setup options.
+- Two setup options change the rules, and are off by default. With "extra items: leave", pickups that would be of no use
+  can be neither taken nor shot (what has been shot is taken from any distance, so it could not be left). With
+  "bird limit: four", the player can have more birds. The last one gets hit first.
 - Keys which the player uses to control the game don't save, load, or change the volume at the same time.
 - Bonus stages that are missing are skipped.
 - In the menus, snow goes on falling when another difficulty or episode is chosen. The original starts it anew.

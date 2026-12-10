@@ -104,7 +104,7 @@ void Sim::traceState (FILE* file) const {
 
 	const int32_t state[] = {tick, playerX, playerY, speedX, speedY, jumpSpeed, static_cast<int16_t>(scrollX), scrollY,
 		energy, lives, shieldHits, jumpPower, flyMode, waterLevel, idleTimer, deathTimer, hurtTimer, invincibleTime,
-		bossEnergy, bossDeathTimer, playerFrame, birdState, birdX, birdY, itemsCollected, enemiesKilled, macroPos,
+		bossEnergy, bossDeathTimer, playerFrame, birds[0].state, birds[0].x, birds[0].y, itemsCollected, enemiesKilled, macroPos,
 		frameParity, heroAnim, facingRight, feetFree, headFree, weapon, levelEndTimer, score};
 
 	for (int32_t value: state) fprintf(file, "%d,", value);

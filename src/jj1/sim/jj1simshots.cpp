@@ -636,7 +636,7 @@ void Sim::updatePlayerShot (Shot& shot, int blast) {
 
 	for (int i = 0; i < ACTORS; i++) {
 
-		if (actorUsed[i] && (actors[i].hitPoints > 0) &&
+		if (actorUsed[i] && (actors[i].hitPoints > 0) && !isUnneeded(actors[i]) &&
 			spriteHitsActor((blast > 0)? blast: shot.sprite, shot.x, shot.y, actors[i])) {
 
 			hitActor(i, shot, blast);

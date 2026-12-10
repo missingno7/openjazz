@@ -659,7 +659,7 @@ int SetupMenu::run () {
 	const char* setupCharacterColOptions[8] = {"white", "red", "orange", "yellow", "green", "blue", "animation 1", "animation 2"};
 	const unsigned char setupCharacterCols[8] = {PC_GREY, PC_RED, PC_ORANGE, PC_YELLOW, PC_LGREEN, PC_BLUE, PC_SANIM, PC_LANIM};
 	const char* setupModsOff[4] = {"slow motion: off", "extra items: take", "bird limit: one", "hud style: classic"};
-	const char* setupModsOn[4] = {"slow motion: on", "extra items: leave", "bird limit: no", "hud style: old fps" };
+	const char* setupModsOn[4] = {"slow motion: on", "extra items: leave", "bird limit: four", "hud style: old fps" };
 	const char* setupMods[4];
 	int ret;
 	int option, suboption, subsuboption;
