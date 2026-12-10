@@ -333,7 +333,7 @@ int JJ1Scene::play () {
 				stopMusic();
 			}
 
-			if (upOrLeft) sceneIndex--;
+			if (upOrLeft && (sceneIndex > 0)) sceneIndex--;
 			else sceneIndex++;
 
 			if (sceneIndex == scriptItems) {

@@ -645,6 +645,9 @@ int JJ1Level::playBonus () {
 
 	const int ret = game->playLevel(fileName.get());
 
+	// Not all versions of the game have all stages
+	if (ret == E_FILE) return LOST;
+
 	if (ret != WON) return ret;
 
 	sim.lives++;
