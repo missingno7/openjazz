@@ -126,7 +126,7 @@ JJ1Level::~JJ1Level () {
 
 	sim.setOutput(nullptr);
 
-	resampleSounds();
+	loadSounds("SOUNDS.000");
 
 	video.setTitle(nullptr);
 
@@ -161,6 +161,12 @@ int JJ1Level::load (const char* fileName) {
 		return e;
 
 	}
+
+	// Each episode has sounds of its own
+
+	std::unique_ptr<char[]> soundsName(createFileName("SOUNDS", worldToEpisode(sim.level.world)));
+
+	loadSounds(soundsName.get());
 
 	for (int i = 0; i < 32; i++) resampleSound(i, sim.level.sounds[i].c_str(), sim.level.soundRates[i]);
 
@@ -249,9 +255,7 @@ void JJ1Level::playSound (int sound) {
 
 void JJ1Level::playSound (int sound, int column) {
 
-	(void)column;
-
-	::playSound(static_cast<SE::Type>(sound));
+	::playSound(static_cast<SE::Type>(sound), (column > 0x52)? 127: ((column < 0)? -127: (column - 0x29) * 3));
 
 }
 
@@ -543,6 +547,8 @@ int JJ1Level::askCheat () {
 
 	// What has been typed is not meant for the game
 
+	controls.loop();
+
 	for (int i = 0; i < CONTROLS; i++) controls.release(i);
 
 	pauseMusic(false);
@@ -586,11 +592,13 @@ void JJ1Level::pass (const jj1::Controls& input) {
 
 	view->pass();
 
+	if (sim.isEnding()) fadeVolumes(2, 4);
+
 }
 
 
 /**
- * Show the rest of the final fade.
+ * Show the rest of the final fade, and end the sound.
  *
  * @return Error code
  */
@@ -605,6 +613,7 @@ int JJ1Level::fadeOut () {
 		for (int passes = getPasses(); passes > 0; passes--) {
 
 			view->pass();
+			fadeVolumes(4, 4);
 			steps++;
 
 		}
@@ -612,6 +621,9 @@ int JJ1Level::fadeOut () {
 		view->draw();
 
 	}
+
+	stopMusic();
+	stopSounds();
 
 	return E_NONE;
 

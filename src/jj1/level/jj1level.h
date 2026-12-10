@@ -49,7 +49,6 @@ class JJ1Level : public Level, private jj1::SimOutput {
 	private:
 		std::vector<uint16_t> sharedMap; ///< The map as other players know it
 
-		int  loadSounds ();
 		void showTitle (const char* fileName);
 #if OJ_DEBUG
 		void applyDebugCheats ();

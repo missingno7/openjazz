@@ -66,6 +66,7 @@ namespace SE {
 };
 
 #define MAX_VOLUME   100
+#define MAX_FADE     240
 enum class MusicTempo { NORMAL, FAST };
 
 
@@ -92,10 +93,12 @@ bool loadSounds(const char *fileName);
 void resampleSound(int index, const char* name, int rate);
 void resampleSounds();
 void freeSounds();
-void playSound(SE::Type se);
+void playSound(SE::Type se, int pan = 7);
+void stopSounds();
 bool isSoundPlaying(SE::Type se);
 int getSoundVolume();
 void setSoundVolume(int volume);
+void fadeVolumes(int music, int sound);
 
 inline void playConfirmSound() { playSound(SE::ORB); }
 inline bool isValidSoundIndex(SE::Type index) { return (index >= SE::NONE && index < SE::MAX); }

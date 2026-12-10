@@ -33,7 +33,10 @@
 	#include <SDL_audio.h>
 #endif
 #include <xmp.h>
-#include <cassert>
+#include <algorithm>
+#include <cctype>
+#include <string>
+#include <vector>
 
 // default configuration
 
@@ -57,34 +60,60 @@
 	#define MUSIC_EFFECTS XMP_DSP_ALL
 #endif
 
-// Datatype
+// Constants
+
+#define VOICES 4 // Number of sound effects that can be heard at once
+
+// How much louder than its samples a sound effect is at full volume. Samples have 8 bits, the output has 16. Sound
+// effects are played at about half of the volume possible, and everything that is played is mixed at three quarters.
+#define SOUND_GAIN (256.0f * (0x40 / 127.0f) * (0xF0 / 256.0f) * 0.75f)
+
+// Full music volume, as a percentage. Compared to the sound effects, the music is as loud as in the original.
+#define MUSIC_GAIN 120
+
+// Beats per minute
+#define NORMAL_TEMPO 125.0
+#define FAST_TEMPO   160.0
+
+
+// Datatypes
 
 /// Raw sound effect data
 typedef struct {
-	unsigned char *data;
-	char          *name;
-	int            length;
+	std::string              name;
+	std::vector<signed char> data;
 } RawSound;
 
-/// Resampled sound effect data
+/// Sound effect data
 typedef struct {
-	unsigned char *data;
-	int            length;
-	int            position;
+	std::vector<signed char> data;
+	int                      rate; ///< Samples per second
 } Sound;
+
+/// Sound effect being played
+typedef struct {
+	int                sound;    ///< SE::NONE if there is none
+	unsigned long long position; ///< In 65536ths of a sample
+	int                left;     ///< Volume on the left, up to 128
+	int                right;    ///< Volume on the right, up to 128
+} Voice;
 
 namespace {
 
 	// Variables
-	RawSound *rawSounds = nullptr;
-	int nRawSounds = 0;
-	Sound sounds[SE::MAX] = {};
+	std::vector<RawSound> rawSounds;
+	Sound sounds[SE::MAX];
+	Voice voices[VOICES] = {};
+	int lastVoice = 0;
 	bool soundsLoaded = false;
 	xmp_context xmpC = nullptr;
 	SDL_AudioSpec audioSpec = {};
 	bool musicPaused = false;
-	int musicVolume = MAX_VOLUME >> 1; // 50%
-	int soundVolume = MAX_VOLUME >> 2; // 25%
+	int musicLoops = 0;
+	int musicVolume = 67;
+	int soundVolume = MAX_VOLUME;
+	int musicFade = 0;
+	int soundFade = 0;
 	char *currentMusic = nullptr;
 	MusicTempo musicTempo = MusicTempo::NORMAL;
 
@@ -119,8 +148,7 @@ namespace {
 
 	void LockAudio() {
 	#if OJ_SDL3
-		// not needed
-		//SDL_LockAudioStream();
+		SDL_LockAudioStream(audioStream);
 	#elif OJ_SDL2
 		SDL_LockAudioDevice(audioDevice);
 	#else
@@ -129,31 +157,66 @@ namespace {
 	}
 	void UnlockAudio() {
 	#if OJ_SDL3
-		// not needed
-		//SDL_UnlockAudioStream();
+		SDL_UnlockAudioStream(audioStream);
 	#elif OJ_SDL2
 		SDL_UnlockAudioDevice(audioDevice);
 	#else
 		SDL_UnlockAudio();
 	#endif
 	}
-	#if OJ_SDL1
-	int SDL_AUDIO_BITSIZE(int format) {
-		if (format == AUDIO_U8 || audioSpec.format == AUDIO_S8)
-			return 8;
-		else if (format == AUDIO_S16MSB || audioSpec.format == AUDIO_S16LSB ||
-			format == AUDIO_U16MSB || audioSpec.format == AUDIO_U16LSB)
-			return 16;
+	/**
+	 * Get a volume that may have been faded.
+	 *
+	 * @param volume Volume without fading (0-100)
+	 * @param fade By how much it is faded (0-240)
+	 *
+	 * @return Faded volume (0.0-1.0)
+	 */
+	float getFadedVolume (int volume, int fade) {
+		return std::max((static_cast<float>(volume) / MAX_VOLUME) - (static_cast<float>(fade) / MAX_FADE), 0.0f);
+	}
 
-		LOG_ERROR("Unsupported Audio format.");
-		return 0;
+	/**
+	 * Add the sound effects being played to the output stream.
+	 *
+	 * @param stream Output stream
+	 * @param frames Number of pairs of samples in the output stream
+	 */
+	void mixSounds (short* stream, int frames) {
+		const float gain = SOUND_GAIN * getFadedVolume(soundVolume, soundFade);
+
+		for (Voice& voice: voices) {
+			if (voice.sound == SE::NONE) continue;
+
+			const Sound& sound = sounds[voice.sound];
+			const unsigned long long end = static_cast<unsigned long long>(sound.data.size()) << 16;
+			const int step = static_cast<int>((static_cast<long long>(sound.rate) << 16) / audioSpec.freq);
+			const int left = static_cast<int>(gain * voice.left) >> 7;
+			const int right = static_cast<int>(gain * voice.right) >> 7;
+
+			for (int i = 0; (i < frames) && (voice.position < end); i++) {
+				const int sample = sound.data[voice.position >> 16];
+
+				stream[i * 2] = CLAMP(stream[i * 2] + (sample * left), -32768, 32767);
+				stream[(i * 2) + 1] = CLAMP(stream[(i * 2) + 1] + (sample * right), -32768, 32767);
+
+				voice.position += step;
+			}
+
+			if (voice.position >= end) voice.sound = SE::NONE;
+		}
 	}
-	bool SDL_AUDIO_ISUNSIGNED(int format) {
-		if (format == AUDIO_U8 || format == AUDIO_U16MSB || format == AUDIO_U16LSB)
-			return true;
-		return false;
+
+	/**
+	 * Stop playing sound effects.
+	 *
+	 * @param index Number of the sound to stop, SE::NONE to stop all of them
+	 */
+	void stopVoices (int index) {
+		for (Voice& voice: voices) {
+			if ((index == SE::NONE) || (voice.sound == index)) voice.sound = SE::NONE;
+		}
 	}
-	#endif
 
 	/**
 	 * Callback used to provide data to the audio subsystem.
@@ -167,40 +230,22 @@ namespace {
 		memset(stream, '\0', len * sizeof(unsigned char));
 
 		// Read the next portion of music into the stream
-		if (xmpC && !musicPaused)
+		if (xmpC && !musicPaused) {
 			xmp_play_buffer(xmpC, stream, len, 0);
 
-		if (!soundsLoaded) return;
+			// When it starts again, the music sets its own tempo
+			if (xmp_get_player(xmpC, XMP_PLAYER_STATE) == XMP_STATE_PLAYING) {
+				xmp_frame_info info;
+				xmp_get_frame_info(xmpC, &info);
 
-		for (int i = SE::NONE; i < SE::MAX; i++) {
-			if (!sounds[i].data || sounds[i].position < 0) continue;
-
-			int rest = sounds[i].length - sounds[i].position;
-			int length = 0;
-			int position = sounds[i].position;
-
-			if (len < rest) {
-				// Play as much of the clip as possible
-				length = len;
-				sounds[i].position += len;
-			} else {
-				// Play the remainder of the clip
-				length = rest;
-				sounds[i].position = -1;
+				if (info.loop_count != musicLoops) {
+					musicLoops = info.loop_count;
+					xmp_set_tempo_factor_relative(xmpC, 1.0);
+				}
 			}
-
-			// Add the next portion of the sound clip to the audio stream
-	#if OJ_SDL3
-			SDL_MixAudio(stream, sounds[i].data + position, audioSpec.format, length,
-				soundVolume / (float)MAX_VOLUME);
-	#elif OJ_SDL2
-			SDL_MixAudioFormat(stream, sounds[i].data + position, audioSpec.format,
-				length, soundVolume * SDL_MIX_MAXVOLUME / MAX_VOLUME);
-	#else
-			SDL_MixAudio(stream, sounds[i].data + position, length,
-				soundVolume * SDL_MIX_MAXVOLUME / MAX_VOLUME);
-	#endif
 		}
+
+		if (soundsLoaded) mixSounds(reinterpret_cast<short*>(stream), len / (2 * sizeof(short)));
 	}
 
 	#if OJ_SDL3
@@ -240,20 +285,12 @@ void openAudio () {
 	asDesired.userdata = nullptr;
 
 	#if OJ_SDL2
-	audioDevice = SDL_OpenAudioDevice(nullptr, 0, &asDesired, &audioSpec,
-		SDL_AUDIO_ALLOW_ANY_CHANGE);
-
-	if(!audioDevice || SDL_AUDIO_ISFLOAT(audioSpec.format) ||
-		(SDL_AUDIO_BITSIZE(audioSpec.format) != 8 && SDL_AUDIO_BITSIZE(audioSpec.format) != 16)) {
-		LOG_DEBUG("SDL audio format unsupported, letting SDL convert it.");
-
-		if(audioDevice) SDL_CloseAudioDevice(audioDevice);
-
-		audioDevice = SDL_OpenAudioDevice(nullptr, 0, &asDesired, &audioSpec, 0);
-	}
+	audioDevice = SDL_OpenAudioDevice(nullptr, 0, &asDesired, &audioSpec, 0);
 	audioOk = (audioDevice != 0);
 	#else
-	audioOk = (SDL_OpenAudio(&asDesired, &audioSpec) == 0);
+	// SDL converts if the device does not support this
+	audioOk = (SDL_OpenAudio(&asDesired, nullptr) == 0);
+	audioSpec = asDesired;
 	#endif
 #endif
 
@@ -263,11 +300,9 @@ void openAudio () {
 	}
 
 #if OJ_SDL3
-	LOG_DEBUG("Opened %dHz Audio at %d bit, %d channels",
-		audioSpec.freq, SDL_AUDIO_BITSIZE(audioSpec.format), audioSpec.channels);
+	LOG_DEBUG("Opened %dHz Audio", audioSpec.freq);
 #else
-	LOG_DEBUG("Opened %dHz Audio at %d bit, %d channels with %d samples",
-		audioSpec.freq, SDL_AUDIO_BITSIZE(audioSpec.format), audioSpec.channels, audioSpec.samples);
+	LOG_DEBUG("Opened %dHz Audio with %d samples", audioSpec.freq, audioSpec.samples);
 #endif
 
 	if((xmpC = xmp_create_context()) == nullptr) {
@@ -305,16 +340,8 @@ void closeAudio () {
 	SDL_CloseAudio();
 #endif
 
-	if (rawSounds) {
-		for (int i = 0; i < nRawSounds; i++) {
-			delete[] rawSounds[i].data;
-			delete[] rawSounds[i].name;
-		}
-
-		delete[] rawSounds;
-	}
-
-	if (soundsLoaded) freeSounds();
+	freeSounds();
+	rawSounds.clear();
 }
 
 
@@ -353,17 +380,7 @@ void playMusic (const char * fileName, bool restart) {
 		loadOk = (xmp_load_module_from_callbacks(xmpC, file.get(), xmpCallbacks) == 0);
 
 	if(loadOk) {
-		int playerFlags = 0;
-		if (SDL_AUDIO_BITSIZE(audioSpec.format) == 8)
-			playerFlags &= XMP_FORMAT_8BIT;
-
-		if (SDL_AUDIO_ISUNSIGNED(audioSpec.format))
-			playerFlags &= XMP_FORMAT_UNSIGNED;
-
-		if (audioSpec.channels == 1)
-			playerFlags &= XMP_FORMAT_MONO;
-
-		xmp_start_player(xmpC, audioSpec.freq, playerFlags);
+		xmp_start_player(xmpC, audioSpec.freq, 0);
 		xmp_set_player(xmpC, XMP_PLAYER_INTERP, MUSIC_INTERPOLATION);
 		xmp_set_player(xmpC, XMP_PLAYER_DSP, MUSIC_EFFECTS);
 		xmp_set_player(xmpC, XMP_PLAYER_AMP, 2); // add loudness
@@ -378,18 +395,31 @@ void playMusic (const char * fileName, bool restart) {
 
 	// Start the audio playing
 	musicPaused = false;
+	musicLoops = 0;
+	musicTempo = MusicTempo::NORMAL;
 
 	UnlockAudio();
 }
 
 
 /**
- * Pauses and Unpauses the current music.
+ * Pauses and Unpauses the current music. It starts from the beginning again.
  *
  * @param pause set to true to pause
  */
 void pauseMusic (bool pause) {
+	LockAudio();
+
+	stopVoices(SE::NONE);
+
+	if (musicPaused && !pause && xmpC) {
+		xmp_restart_module(xmpC);
+		musicLoops = 0;
+	}
+
 	musicPaused = pause;
+
+	UnlockAudio();
 }
 
 
@@ -414,6 +444,8 @@ void stopMusic () {
 		currentMusic = nullptr;
 	}
 
+	musicFade = soundFade = 0;
+
 	UnlockAudio();
 }
 
@@ -436,9 +468,13 @@ int getMusicVolume () {
 void setMusicVolume (int volume) {
 	musicVolume = CLAMP(volume, 0, MAX_VOLUME);
 
+	LockAudio();
+
 	// only access music player settings when playing
 	if (xmpC && xmp_get_player(xmpC, XMP_PLAYER_STATE) == XMP_STATE_PLAYING)
-		xmp_set_player(xmpC, XMP_PLAYER_VOLUME, musicVolume);
+		xmp_set_player(xmpC, XMP_PLAYER_VOLUME, static_cast<int>(MUSIC_GAIN * getFadedVolume(musicVolume, musicFade)));
+
+	UnlockAudio();
 }
 
 
@@ -458,15 +494,19 @@ MusicTempo getMusicTempo () {
  * @param tempo new tempo (NORMAL, FAST)
  */
 void setMusicTempo (MusicTempo tempo) {
+	LockAudio();
+
 	musicTempo = tempo;
 
 	// only access music player settings when playing
 	if (xmpC && xmp_get_player(xmpC, XMP_PLAYER_STATE) == XMP_STATE_PLAYING) {
-		if (tempo == MusicTempo::FAST)
-			xmp_set_tempo_factor_relative(xmpC, 0.66);
-		else
-			xmp_set_tempo_factor_relative(xmpC, 1.0);
+		xmp_frame_info info;
+		xmp_get_frame_info(xmpC, &info);
+
+		xmp_set_tempo_factor_relative(xmpC, info.bpm / ((tempo == MusicTempo::FAST)? FAST_TEMPO: NORMAL_TEMPO));
 	}
+
+	UnlockAudio();
 }
 
 
@@ -476,7 +516,7 @@ void setMusicTempo (MusicTempo tempo) {
  * @param fileName Name of a file containing sound clips
  */
 bool loadSounds (const char *fileName) {
-	FilePtr file;
+	FilePtr file, common;
 
 	try {
 		file = std::make_unique<File>(fileName, PATH_TYPE_GAME);
@@ -500,30 +540,51 @@ bool loadSounds (const char *fileName) {
 	int headerOffset = file->loadInt();
 
 	// Calculate number of sounds
-	nRawSounds = (file->getSize() - headerOffset) / 18;
-	LOG_TRACE("Loading %d sounds...", nRawSounds);
-
-	assert(nRawSounds < SE::MAX);
+	int count = std::min((file->getSize() - headerOffset) / 18, SE::MAX - 1);
+	LOG_TRACE("Loading %d sounds...", count);
 
 	// Load sound clips
-	rawSounds = new RawSound[nRawSounds];
+	rawSounds.clear();
 
-	for (int i = 0; i < nRawSounds; i++) {
+	for (int i = 0; i < count; i++) {
+
+		RawSound sound;
 
 		file->seek(headerOffset + (i * 18), true);
 
 		// Read the name of the clip
-		rawSounds[i].name = file->loadString(12);
+		std::unique_ptr<char[]> name(file->loadString(12));
+		sound.name = name.get();
 
 		// Read the offset of the clip
 		int offset = file->loadInt();
 
 		// Read the length of the clip
-		rawSounds[i].length = file->loadShort();
+		int length = file->loadShort();
+
+		File* source = file.get();
+
+		if (offset < 0) {
+
+			// The clip is in the file for the first episode
+
+			try {
+				if (!common) common = std::make_unique<File>("SOUNDS.000", PATH_TYPE_GAME);
+			} catch (int e) {
+				continue;
+			}
+
+			source = common.get();
+			offset = -offset;
+
+		}
 
 		// Read the clip
-		file->seek(offset, true);
-		rawSounds[i].data = file->loadBlock(rawSounds[i].length);
+		source->seek(offset, true);
+		std::unique_ptr<unsigned char[]> data(source->loadBlock(length));
+		sound.data.assign(data.get(), data.get() + length);
+
+		rawSounds.push_back(sound);
 
 	}
 
@@ -534,7 +595,11 @@ bool loadSounds (const char *fileName) {
 
 
 /**
- * Resample sound clip data.
+ * Choose the sound clip to be played for a sound.
+ *
+ * @param index Number of the sound, not counting SE::NONE
+ * @param name Name of the clip, or the beginning of it. The sound is deleted if this is empty
+ * @param rate Samples per second
  */
 void resampleSound (int index, const char* name, int rate) {
 	// Skip SE::NONE
@@ -545,125 +610,76 @@ void resampleSound (int index, const char* name, int rate) {
 		return;
 	}
 
+	LockAudio();
+
+	stopVoices(se);
+	sounds[se].data.clear();
+	sounds[se].rate = rate;
+
+	UnlockAudio();
+
 	// Empty names will just delete sounds
-	bool forDeletion = !strlen(name);
+	if (!name[0]) return;
 
-	if (sounds[se].data) {
-		delete[] sounds[se].data;
-		sounds[se].data = nullptr;
-
-		if(forDeletion)
-			LOG_TRACE("Deleting Sound index %d", se);
-		else
-			LOG_TRACE("Overwriting Sound index %d: %s", se, name);
-	} else if(!forDeletion) {
-		LOG_MAX("Resampling Sound index %d: %s", se, name);
-	}
-
-	if (forDeletion)
-		return;
+	std::string key = name;
+	for (char& c: key) c = toupper(c);
 
 	// Search for matching sound
-	for (int i = 0; i < nRawSounds; i++) {
-		if(strcmp(name, rawSounds[i].name) != 0) {
-			if (i == nRawSounds-1) {
-				LOG_WARN("Cannot find sound %s!", name);
-				return;
-			}
-			continue;
-		}
+	for (const RawSound& rawSound: rawSounds) {
+		if (rawSound.name.compare(0, key.length(), key) != 0) continue;
 
-#if OJ_SDL2
-		// We let SDL2 resample as needed
-		SDL_AudioCVT cvt;
-		int res = SDL_BuildAudioCVT(&cvt, AUDIO_S8, 1, rate, audioSpec.format,
-			audioSpec.channels, audioSpec.freq);
-		if (res >= 0) {
-			cvt.len = rawSounds[i].length;
-			cvt.buf = new unsigned char[cvt.len * cvt.len_mult];
-			if(!cvt.buf) {
-				LOG_ERROR("Cannot create conversion buffer.");
-				return;
-			}
-			memcpy(cvt.buf, rawSounds[i].data, cvt.len);
-			sounds[se].length = cvt.len;
-			// only convert, if needed
-			if (res > 0) {
-				if((res = SDL_ConvertAudio(&cvt)) == 0) {
-					// successful
-					sounds[se].length = cvt.len_cvt;
-				}
-			}
-		}
-		if(res < 0) {
-			LOG_WARN("Cannot resample sound effect: %s", SDL_GetError());
-			return;
-		}
-		// From here it does not matter, if converted or already right samplerate
-		sounds[se].data = new unsigned char[sounds[se].length];
-		if(!sounds[se].data) {
-			LOG_ERROR("Cannot create buffer for resampled sound effect.");
-			return;
-		}
-		// Copy data over
-		memcpy(sounds[se].data, cvt.buf, sounds[se].length * sizeof(unsigned char));
-		delete[](cvt.buf);
-#else
-		// Calculate the resampling factor
-		int rsFactor;
-		if (SDL_AUDIO_BITSIZE(audioSpec.format) == 8)
-			rsFactor = (F2 * audioSpec.freq) / rate;
-		else
-			rsFactor = (F4 * audioSpec.freq) / rate;
+		LOG_MAX("Sound index %d: %s", se, name);
 
-		sounds[se].length = MUL(rawSounds[i].length, rsFactor);
-
-		// Allocate the buffer for the resampled clip
-		sounds[se].data = new unsigned char[sounds[se].length];
-		if(!sounds[se].data) {
-			LOG_ERROR("Cannot create buffer for resampled sound effect.");
-			return;
-		}
-
-		// Resample the clip
-		for (int sample = 0; sample < sounds[se].length; sample++)
-			sounds[se].data[sample] = rawSounds[i].data[DIV(sample, rsFactor)];
-#endif
-		sounds[se].position = -1;
+		LockAudio();
+		sounds[se].data = rawSound.data;
+		UnlockAudio();
 
 		return;
 	}
+
+	LOG_WARN("Cannot find sound %s!", name);
 }
 
 
 /**
- * Resample all sound clips to matching indices.
+ * Match all sound clips to the sounds of the menus.
  */
 void resampleSounds() {
-	for (int i = 0; i < nRawSounds; i++) {
-		resampleSound(i, rawSounds[i].name, 11025);
+	freeSounds();
+
+	for (size_t i = 0; i < rawSounds.size(); i++) {
+		int rate = 11025;
+
+		if (i + 1 == SE::JUMPA) rate = 13000;
+		else if (i + 1 == SE::ORB) rate = 10000;
+
+		resampleSound(i, rawSounds[i].name.c_str(), rate);
 	}
 }
 
 
 /**
- * Delete resampled sound clip data.
+ * Delete sound effect data.
  */
 void freeSounds() {
-	if (!soundsLoaded) return;
+	LockAudio();
 
-	for (int i = SE::NONE; i < SE::MAX; i++) {
-		if (sounds[i].data) delete[] sounds[i].data;
-	}
+	stopVoices(SE::NONE);
+	lastVoice = 0;
+
+	for (Sound& sound: sounds) sound.data.clear();
+
+	UnlockAudio();
 }
 
 
 /**
- * Set the sound clip to be played.
+ * Set the sound clip to be played. It replaces the sound that has been playing the longest.
  *
  * @param index Number of the sound to play
+ * @param pan Where the sound comes from, -127 (left) to 127 (right)
  */
-void playSound(SE::Type index) {
+void playSound(SE::Type index, int pan) {
 	// silently ignore
 	if (!soundsLoaded || index == SE::NONE) return;
 
@@ -673,13 +689,28 @@ void playSound(SE::Type index) {
 		return;
 	}
 
-	// sound was deleted
-	if (!sounds[index].data) {
-		LOG_MAX("Cannot play empty sound %d", index);
-		return;
-	}
+	pan = CLAMP(pan, -127, 127);
 
-	sounds[index].position = 0;
+	LockAudio();
+
+	lastVoice = (lastVoice + 1) % VOICES;
+
+	voices[lastVoice].sound = sounds[index].data.empty()? SE::NONE: index;
+	voices[lastVoice].position = 0;
+	voices[lastVoice].left = (pan > 0)? 129 - pan: 128;
+	voices[lastVoice].right = (pan > 0)? 128: 127 + pan;
+
+	UnlockAudio();
+}
+
+
+/**
+ * Stop playing sound effects.
+ */
+void stopSounds() {
+	LockAudio();
+	stopVoices(SE::NONE);
+	UnlockAudio();
 }
 
 
@@ -691,9 +722,13 @@ void playSound(SE::Type index) {
  * @return Whether the sound is playing
  */
 bool isSoundPlaying (SE::Type index) {
-	if (!soundsLoaded || !isValidSoundIndex(index)) return false;
+	if (index == SE::NONE) return false;
 
-	return (sounds[index].position > 0);
+	for (const Voice& voice: voices) {
+		if (voice.sound == index) return true;
+	}
+
+	return false;
 }
 
 
@@ -714,4 +749,22 @@ int getSoundVolume () {
  */
 void setSoundVolume (int volume) {
 	soundVolume = CLAMP(volume, 0, MAX_VOLUME);
+}
+
+
+/**
+ * Make everything quieter than it was, until the music is stopped.
+ *
+ * @param music By how much to fade the music (0-240)
+ * @param sound By how much to fade sound effects (0-240)
+ */
+void fadeVolumes (int music, int sound) {
+	LockAudio();
+
+	musicFade += music;
+	soundFade += sound;
+
+	setMusicVolume(musicVolume);
+
+	UnlockAudio();
 }

@@ -37,14 +37,14 @@ int episodeToWorld (int episode) {
 
 
 int worldToEpisode (int world) {
-	if(world < 0 || world > 50) {
+	if(world < 0 || world > 52) {
 		LOG_WARN("Invalid World");
 
 		return 0;
 	}
 
 	// X
-	if (world == 50)
+	if (world >= 50)
 		return 9;
 
 	int episode = world / 3;

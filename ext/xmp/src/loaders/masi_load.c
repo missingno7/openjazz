@@ -451,7 +451,9 @@ D_(D_CRIT "p%d r%d c%d: compressed event %02x %02x\n", i, r, chan, fxt, fxp);
 					break;
 				case 0x34:		/* pattern break */
 					/* not used in MASI */
+					/* MASI's own player always goes to the first row. */
 					fxt = FX_BREAK;
+					fxp = 0;
 					break;
 				case 0x35:		/* pattern loop */
 					fxt = FX_EXTENDED;
@@ -775,7 +777,8 @@ static int masi_load(struct module_data *m, HIO_HANDLE *f, const int start)
 	libxmp_set_type(m, data.sinaria ?
 		"Sinaria PSM" : "Epic MegaGames MASI PSM");
 
-	m->c4rate = C4_NTSC_RATE;
+	/* MASI's own player uses Scream Tracker's scheme, with 8448 Hz in place of 8363 Hz. */
+	m->c4rate = 8448;
 
 	MODULE_INFO();
 

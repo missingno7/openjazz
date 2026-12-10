@@ -419,6 +419,7 @@ class Sim {
 		void startMacro (const uint8_t* data, int length, int initialX);
 		bool isMacroPlaying () const { return macro; }
 		void pass (const Controls& controls);
+		bool isEnding () const { return levelEndTimer > 0; }
 		bool isOver () const { return levelEndTimer > 0x40; }
 
 		/// Whether or not any part of the view is under water
