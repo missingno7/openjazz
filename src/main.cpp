@@ -69,25 +69,26 @@
 
 // Fallback links, should be provided by the build system
 #ifndef OJ_BUGREPORT
-	#define OJ_BUGREPORT "https://github.com/AlisterT/openjazz/issues"
+	#define OJ_BUGREPORT "https://github.com/missingno7/openjazz/issues"
 #endif
 #ifndef OJ_URL
-	#define OJ_URL "http://alister.eu/jazz/oj/"
+	#define OJ_URL "https://github.com/missingno7/openjazz"
 #endif
 
+// argparse stores flags as integers
 static struct CliOptions {
-	bool muteAudio;
+	int muteAudio;
 	int fullScreen;
 	int scaleFactor;
 	int level;
 	int world;
 	char *verboseLevel;
-	bool quiet;
-	bool logfile;
+	int quiet;
+	int noLogfile;
 	char *macro;
 	char *trace;
 } cli = {
-	false, -1, -1, -1, -1, NULL, false, true, NULL, NULL
+	0, -1, -1, -1, -1, NULL, 0, 0, NULL, NULL
 };
 
 #ifndef FULLSCREEN_ONLY
@@ -134,7 +135,7 @@ int checkOptions (int argc, char *argv[]) {
 			"Simulate a level without display, writing its state to a file", nullptr, 0, 0),
 		OPT_BOOLEAN('q', "quiet", &cli.quiet,
 			"Disable logging to console (Enable with --no-quiet)", NULL, 0, 0),
-		OPT_BOOLEAN('\0', "no-logfile", &cli.logfile, "Disable logging to file",
+		OPT_BOOLEAN('\0', "no-logfile", &cli.noLogfile, "Disable logging to file",
 			nullptr, 0, OPT_NONEG),
 		OPT_STRING('\0', "verbose", &cli.verboseLevel,
 			"Verbosity level: max, trace, debug, info, warn, error, fatal",
@@ -151,8 +152,8 @@ int checkOptions (int argc, char *argv[]) {
 	argc = argparse_parse(&argparse, argc, argv);
 
 	// apply logger options
-	logger.setQuiet(cli.quiet);
-	logger.setFile(cli.logfile);
+	logger.setQuiet(cli.quiet > 0);
+	logger.setFile(!cli.noLogfile);
 	int verbosity = logger.getLevel();
 	if (cli.verboseLevel) {
 		if (!strcmp(cli.verboseLevel, "max"))        verbosity = LL_MAX;

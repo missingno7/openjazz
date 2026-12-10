@@ -136,13 +136,15 @@ jobs:
         run: |
           mkdir OJ-${OJ_VERSION}
           builds/ci/adoc2txt ${OJ_VERSION} < res/unix/OpenJazz.6.adoc > OJ-${OJ_VERSION}/Manual.txt
-          cp build-release/OpenJazz README.md COPYING doc/licenses.txt OJ-${OJ_VERSION}/
+          cp build-release/OpenJazz builds/ci/README.txt COPYING doc/licenses.txt OJ-${OJ_VERSION}/
+          # An artifact would not keep the program executable
+          tar -czf openjazz-linux-glibc2.35-x86_64.tar.gz OJ-${OJ_VERSION}
 
       - name: Upload artifact
         uses: actions/upload-artifact@v7
         with:
-          name: openjazz-linux-glibc2.35-x86_64
-          path: OJ-*/
+          name: openjazz-linux
+          path: openjazz-linux-*.tar.gz
 
   windows-mingw-gcc:
     name: Build (Windows x86_64, MinGW, GCC)
@@ -158,14 +160,15 @@ jobs:
           install: |
             base-devel dos2unix w3m
           pacboy: |
-            toolchain:p cmake:p ninja:p SDL2:p asciidoctor:p
+            toolchain:p cmake:p ninja:p SDL3:p asciidoctor:p
 
       - name: Checkout
         uses: actions/checkout@v7
 
       - name: Build OpenJazz
         run: |
-          cmake --workflow --preset release
+          cmake --preset release -DSDL_VERSION=3 -DCMAKE_BUILD_TYPE=Release -DCMAKE_EXE_LINKER_FLAGS="-static -s"
+          cmake --build --preset release
 
       - name: Prepare artifact
         env:
@@ -211,7 +214,7 @@ jobs:
         run: |
           mkdir OJ-${OJ_VERSION}
           builds/ci/adoc2txt ${OJ_VERSION} < res/unix/OpenJazz.6.adoc > OJ-${OJ_VERSION}/Manual.txt
-          cp build-web/*.{wasm,js,html,data} README.md COPYING doc/licenses.txt OJ-${OJ_VERSION}/
+          cp build-web/*.{wasm,js,html,data} builds/ci/README.txt COPYING doc/licenses.txt OJ-${OJ_VERSION}/
 
       - name: Upload artifact
         uses: actions/upload-artifact@v7
@@ -440,9 +443,11 @@ jobs:
       - android-gradle-debug
       - nintendo-devkitpro
       - psp-pspdev
-    # allow run when some platform jobs failed, but only for tags in main repo
-    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/') && github.repository_owner == 'AlisterT' }}
+    # allow run when some platform jobs failed, but only for tags
+    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/') && github.repository_owner == 'missingno7' }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -455,14 +460,17 @@ jobs:
       - name: Zip artifacts and inspect directory
         run: |
           mv openjazz-dist dist
+          mv openjazz-linux/* dist/ && rmdir openjazz-linux
           repo/builds/ci/dir2zip openjazz-*
           tree -aL 2
 
-      - name: Create Release and upload artifacts
+      - name: Create draft release and upload artifacts
         id: release
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ needs.prepare.outputs.oj_version }}
+          draft: true # to be looked at before it gets public
+          body_path: repo/doc/release-notes.md
           files: |
             openjazz-*.*
             dist/*.*

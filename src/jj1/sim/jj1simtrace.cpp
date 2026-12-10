@@ -59,7 +59,8 @@ int Sim::traceMacro (const char* macroFileName, const char* traceFileName) {
 
 	if (bonusMap != NO_BONUS) return BonusSim::traceMacro(data + HEADER, length, bonusMap, data[6] & 3, traceFileName);
 
-	Sim sim;
+	auto simulation = std::make_unique<Sim>(); // Too large for the stack of some devices
+	Sim& sim = *simulation;
 
 	sim.newGame();
 	sim.difficulty = data[6] & 3;

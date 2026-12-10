@@ -5,6 +5,8 @@ android {
     compileSdkVersion 35
     ndkVersion = "28.2.13676358"
     defaultConfig {
+        // Can be installed next to the original OpenJazz
+        applicationId "io.github.missingno7.openjazz"
         minSdkVersion 24
         targetSdkVersion 35
         versionCode project.properties["app.version_code"].toInteger()

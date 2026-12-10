@@ -689,7 +689,7 @@ int GameMenu::blendEpisode (SDL_Surface* page, int previous, int next, int direc
 	SDL_Rect picture = {164, 50, 134, 110};
 	SDL_BlitSurface(episodeScreens[a], nullptr, oldPage.get(), &picture);
 	SDL_BlitSurface(episodeScreens[b], nullptr, newPage.get(), &picture);
-	std::array<unsigned char, 65536> oldPixels = {}, newPixels = {};
+	std::vector<unsigned char> oldPixels(65536), newPixels(65536); // Too large for the stack of some devices
 	for (int row = 0; row < SH; row++) {
 		std::copy_n(static_cast<const unsigned char*>(oldPage->pixels) + row * oldPage->pitch, SW, oldPixels.data() + row * SW);
 		std::copy_n(static_cast<const unsigned char*>(newPage->pixels) + row * newPage->pitch, SW, newPixels.data() + row * SW);

@@ -1,9 +1,9 @@
 cmake_minimum_required(VERSION 3.18...4.2)
 
 project(OpenJazz
-	VERSION 20260301
+	VERSION 20261211
 	LANGUAGES CXX
-	HOMEPAGE_URL http://alister.eu/jazz/oj/)
+	HOMEPAGE_URL https://github.com/missingno7/openjazz)
 
 # Extra CMake Module files
 
@@ -300,7 +300,7 @@ set_property(SOURCE src/version.cpp PROPERTY COMPILE_DEFINITIONS
 
 # project links
 
-set(OJ_BUGREPORT "https://github.com/AlisterT/openjazz/issues")
+set(OJ_BUGREPORT "https://github.com/missingno7/openjazz/issues")
 set_property(SOURCE src/main.cpp PROPERTY COMPILE_DEFINITIONS
 	OJ_URL="${PROJECT_HOMEPAGE_URL}"; OJ_BUGREPORT="${OJ_BUGREPORT}")
 

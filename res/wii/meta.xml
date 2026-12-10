@@ -1,11 +1,12 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <app version="1">
-	<name>OpenJazz</name>
-	<version>20260301000000</version>
+	<name>OpenJazz Fidelity</name>
+	<version>20261211000000</version>
 	<coder>AlisterT, tehpola, carstene1ns</coder>
 	<short_description>Open source Jazz Jackrabbit engine</short_description>
 	<long_description>
 	OpenJazz by AJ Thomson (http://www.alister.eu/jazz/oj/).
+	This is a fork that plays like the original game (https://github.com/missingno7/openjazz).
 
 	Default Controls (hold the Wiimote sideways):
 		Arrows: move

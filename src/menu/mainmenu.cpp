@@ -142,7 +142,7 @@ int MainMenu::select (int option) {
  */
 int MainMenu::run () {
 
-	const SDL_Rect options[6] = {
+	SDL_Rect options[6] = {
 		{92, 35, 136, 22}, {90, 58, 142, 22}, {88, 83, 144, 22},
 		{84, 109, 152, 23}, {82, 137, 156, 26}, {78, 166, 166, 29}};
 	int option = 0, previous = -1, attract = 0;
