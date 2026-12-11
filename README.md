@@ -127,8 +127,20 @@ The [full list](doc/jj1-simulation.md#compatibility-decisions) is in the documen
 **1. Get the game's files.** They are not included. Any release of Jazz Jackrabbit 1 should work, even the shareware
 version. Version 1.3 is the one this fork is modelled on.
 
-**2. Build it.** There are no downloads yet. You need a C++ compiler, [CMake](https://cmake.org) and
-[SDL 3.4](https://libsdl.org).
+**2. Get this fork.** [Download it](https://github.com/missingno7/openjazz/releases) for Windows, Linux, Android, the web,
+Wii, 3DS, Switch or PSP.
+
+**3. Play.** Put `OpenJazz` next to the game's files and start it, or pass it their folder:
+
+```sh
+OpenJazz path/to/jazz
+```
+
+<details>
+<summary><b>Build it yourself</b></summary>
+<br>
+
+You need a C++ compiler, [CMake](https://cmake.org) and [SDL 3.4](https://libsdl.org).
 
 ```sh
 git clone -b fidelity https://github.com/missingno7/openjazz.git
@@ -137,13 +149,9 @@ cmake -B build -S . -DSDL_VERSION=3 -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ```
 
-**3. Play.** Put `OpenJazz` next to the game's files and start it, or pass it their folder:
-
-```sh
-OpenJazz path/to/jazz
-```
-
 More about [building](doc/BUILDING.md) and [platforms](doc/PLATFORMS.md).
+
+</details>
 
 ## Controls
 
@@ -165,12 +173,11 @@ Change them in the setup options. The [manual](res/unix/OpenJazz.6.adoc#ingame-c
 |---|---|
 | **Jazz Jackrabbit 1** | Playable |
 | **Windows, SDL 3** | What this fork is developed and tested on |
-| **Other platforms, SDL 1.2 and 2** | Code kept from OpenJazz, not tested with the new engine |
+| **Linux, SDL 2 and 3** | Matches all recordings of the original |
+| **Android, web** | Start and play, not tested further |
+| **Wii, 3DS, Switch, PSP** | Built, but not tested |
 | **Network play** | Tested on one computer so far, not between two |
 | **Jazz Jackrabbit 2** | Not supported |
-
-For a [version in your browser](https://openjazz.github.io) or ready-made ports, see the original OpenJazz. Those don't
-contain this fork's changes.
 
 ## Credits
 
