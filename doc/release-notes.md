@@ -8,8 +8,6 @@ You need the game's files, which are not included. The shareware version works t
 | `linux-glibc2.35-x86_64` | Linux, such as Ubuntu 22.04 or newer. Needs SDL 2 | Yes, matches all recordings of the original |
 | `web` | Your own web server. Needs [game files packed](https://emscripten.org/docs/porting/files/packaging_files.html) as `data.js` and `data.data` | Started and played briefly |
 | `android-debug` | Android 7 or newer. Needs a keyboard or gamepad, there are no touch controls | Started and played briefly, in an emulator |
-| `wii`, `3ds`, `switch`, `psp` | Consoles with homebrew | **No**, they only have been built |
+| `wii`, `3ds`, `switch`, `psp` | Consoles with homebrew | **No**, they have only been built |
 
 The `README.txt` in each archive tells where the game's files go. On Android, it's `Android/data/io.github.missingno7.openjazz/files`.
-
-Tried it on a console? Please tell how it went.
