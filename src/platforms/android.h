@@ -47,6 +47,7 @@
 class AndroidPlatform final : public IPlatform {
 	public:
 		void AddGamePaths() override;
+		void ErrorNoDatafiles() override;
 };
 
 #endif

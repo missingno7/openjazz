@@ -328,11 +328,13 @@ void openAudio () {
  */
 void closeAudio () {
 	stopMusic();
-	xmp_free_context(xmpC);
+	freeSounds();
+	rawSounds.clear();
 
 #if OJ_SDL3
 	SDL_CloseAudioDevice(SDL_GetAudioStreamDevice(audioStream));
 	SDL_DestroyAudioStream(audioStream);
+	audioStream = nullptr;
 #elif OJ_SDL2
 	SDL_CloseAudioDevice(audioDevice);
 	audioDevice = 0;
@@ -340,8 +342,8 @@ void closeAudio () {
 	SDL_CloseAudio();
 #endif
 
-	freeSounds();
-	rawSounds.clear();
+	xmp_free_context(xmpC);
+	xmpC = nullptr;
 }
 
 

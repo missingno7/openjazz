@@ -33,6 +33,7 @@
 #if OJ_SDL3
 #include <SDL3/SDL_main.h>
 #endif
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <argparse.h>
@@ -254,7 +255,9 @@ void startUp () {
 		// Invalid config - apply defaults
 		config.videoWidth = DEFAULT_SCREEN_WIDTH;
 		config.videoHeight = DEFAULT_SCREEN_HEIGHT;
-		config.videoScale = MIN_SCALE;
+		// Show about as much as the original did
+		config.videoScale = std::min(DEFAULT_SCREEN_WIDTH / SW, DEFAULT_SCREEN_HEIGHT / SH);
+		config.videoScale = CLAMP(config.videoScale, MIN_SCALE, MAX_SCALE);
 		config.scaleMethod = scalerType::None;
 
 	}
