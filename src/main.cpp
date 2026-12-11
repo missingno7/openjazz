@@ -259,6 +259,9 @@ void startUp () {
 		config.videoScale = std::min(DEFAULT_SCREEN_WIDTH / SW, DEFAULT_SCREEN_HEIGHT / SH);
 		config.videoScale = CLAMP(config.videoScale, MIN_SCALE, MAX_SCALE);
 		config.scaleMethod = scalerType::None;
+#ifdef __ANDROID__
+		config.fullScreen = true; // The status bar would cover the picture
+#endif
 
 	}
 
